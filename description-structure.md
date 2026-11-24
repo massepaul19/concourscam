@@ -42,7 +42,7 @@ concourscam/
 | `.editorconfig` | Indentation et fins de ligne communes à tous les éditeurs |
 | `.env.example` | Modèle des variables d'environnement. On le copie en `.env`, qui n'est jamais commité |
 | `pom.xml` | POM parent Maven : liste les modules de `services/` et fixe les versions communes |
-| `docker-compose.yml` | Décrit les 15 conteneurs pour le développement local, avec des profils optionnels (observabilité, qualité, antivirus) |
+| `docker-compose.yml` | Décrit les conteneurs du développement local : le socle (bases, messagerie, Keycloak) par défaut, les services Spring Boot avec le profil `apps` |
 | `Makefile` | Raccourcis de commandes (démarrer, arrêter, construire, tester) |
 | `.gitlab-ci.yml` | Pipeline GitLab CI : build, lint, tests, SonarQube, images Docker, déploiement en TEST |
 | `.github/workflows/ci.yml` | Pipeline miroir pour GitHub |
@@ -331,6 +331,7 @@ Les tests propres à un service sont dans `services/<service>/src/test/`.
 | `deploiement-compose.md`, `deploiement-kubernetes.md` | Procédures de déploiement |
 | `repartition-equipe.md` | Qui fait quoi |
 | `guide-programmation.md` | Méthode de travail par itération : étapes backend, front, conteneur, tests, intégration |
+| `guide-demarrage.md` | Lancer le projet sur sa machine : récupération, téléchargement des images, lancement, arrêt |
 | `guide-front.md` | Guide des développeurs front : connexion, rôles, écrans et routes API, erreurs, simulations |
 | `adr/0001-quinze-conteneurs.md` | Décision : limiter l'architecture à 15 conteneurs |
 | `adr/0002-postgresql-unique-plusieurs-bases.md` | Décision : une instance PostgreSQL, une base par service |
@@ -342,6 +343,7 @@ Les tests propres à un service sont dans `services/<service>/src/test/`.
 |---|---|
 | `init-concourscam.sh` | A généré l'arborescence vide de ce dépôt |
 | `dev-up.sh`, `dev-down.sh` | Démarrer et arrêter l'environnement de développement |
+| `pull-images.sh` | Télécharger toutes les images Docker en une fois, avec une bonne connexion |
 | `build-all.sh` | Compiler les services et construire les images |
 | `k8s-apply.sh` | Appliquer un environnement Kubernetes |
 | `tag-session.sh` | Poser un tag Git de version pour une session de concours |
