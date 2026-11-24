@@ -126,6 +126,8 @@ Mémoire conseillée : 8 Go de RAM libres pour lancer les 15 conteneurs.
 git clone <url-du-depot> concourscam
 cd concourscam
 cp .env.example .env        # puis adapter les valeurs si besoin
+./scripts/pull-images.sh     # images Docker
+./scripts/pull-deps.sh       # dépendances Maven, web, mobile
 ./scripts/dev-up.sh         # lance les conteneurs d'infrastructure et les services
 ```
 

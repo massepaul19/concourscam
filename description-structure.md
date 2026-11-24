@@ -344,6 +344,7 @@ Les tests propres à un service sont dans `services/<service>/src/test/`.
 | `init-concourscam.sh` | A généré l'arborescence vide de ce dépôt |
 | `dev-up.sh`, `dev-down.sh` | Démarrer et arrêter l'environnement de développement |
 | `pull-images.sh` | Télécharger toutes les images Docker en une fois, avec une bonne connexion |
+| `pull-deps.sh` | Télécharger toutes les dépendances (Maven, npm, Flutter) en une fois, après pull-images.sh |
 | `build-all.sh` | Compiler les services et construire les images |
 | `k8s-apply.sh` | Appliquer un environnement Kubernetes |
 | `tag-session.sh` | Poser un tag Git de version pour une session de concours |
