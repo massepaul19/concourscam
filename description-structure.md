@@ -59,7 +59,7 @@ Le dépôt contient seulement les « recettes » pour les construire et les lanc
 |---|---|---|---|---|---|
 | 1 | `gateway` | Point d'entrée unique, limitation de débit | construite : `services/gateway/Dockerfile` | 8090 | `services/gateway/src/main/resources/` |
 | 2 | `keycloak` | Authentification et rôles | officielle Keycloak | 8180 | `infra/keycloak/realm-concourscam.json` |
-| 3 | `postgresql` | Une instance, une base par service + une pour Keycloak | officielle PostgreSQL | 5432 | `infra/postgres/init/01-create-databases.sql` |
+| 3 | `postgresql` | Une instance, une base par service + une pour Keycloak | officielle PostgreSQL | 5432 | `infra/postgres/init/01-create-databases.sh` |
 | 4 | `redis` | Cache des résultats, limitation de débit | officielle Redis | 6379 | (aucune) |
 | 5 | `minio` | Stockage des pièces, photos et PDF | officielle MinIO | 9000 (API), 9001 (console) | `infra/minio/init-buckets.sh` |
 | 6 | `mongodb` | Historique des notifications | officielle MongoDB | 27017 | `infra/mongo/init.js` |
@@ -265,7 +265,7 @@ Les devs front peuvent travailler contre les simulations avant que le backend so
 
 | Chemin | Rôle |
 |---|---|
-| `postgres/init/01-create-databases.sql` | Crée les bases (une par service, plus Keycloak) et leurs utilisateurs au premier démarrage |
+| `postgres/init/01-create-databases.sh` | Crée les bases (une par service, plus Keycloak) et leurs utilisateurs au premier démarrage |
 | `keycloak/realm-concourscam.json` | Realm Keycloak importé : clients, rôles (candidat, agent, surveillant, correcteur, président de jury) |
 | `kafka/create-topics.sh` | Crée les topics des 6 événements |
 | `rabbitmq/definitions.json`, `rabbitmq.conf` | Files, échanges et configuration |
