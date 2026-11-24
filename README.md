@@ -243,6 +243,7 @@ Les clients (web, mobile) n'appellent que la gateway. Les ports des services ser
 |---|---|
 | [description-structure.md](description-structure.md) | Rôle de chaque dossier et fichier |
 | [docs/guide-programmation.md](docs/guide-programmation.md) | Méthode de travail par itération |
+| [docs/guide-demarrage.md](docs/guide-demarrage.md) | Lancer le projet sur sa machine |
 | [contracts/README.md](contracts/README.md) | Comment appeler les API : conventions, erreurs, authentification, pagination |
 | [docs/architecture.md](docs/architecture.md) | Architecture détaillée |
 | [docs/evenements-kafka.md](docs/evenements-kafka.md) | Événements et flux |
