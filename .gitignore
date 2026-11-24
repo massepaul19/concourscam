@@ -1,0 +1,52 @@
+# Secrets (seul .env.example est versionné)
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+hs_err_pid*
+
+# Node / web
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.log
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+mobile/build/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/ios/Pods/
+
+# Outils de génération
+contracts/generated/
+mocks/node_modules/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Données locales des conteneurs
+infra/**/data/
+*.pem
+*.key
+*.p12
+*.jks
