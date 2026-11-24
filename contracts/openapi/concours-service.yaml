@@ -1,0 +1,1073 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - concours-service (catalogue)
+  version: 1.0.0
+  description: |
+    Catalogue des concours : établissements, filières, concours, règles
+    d'éligibilité et calendrier.
+
+    **Périmètre de cette version** : le catalogue (itération 1). Les centres
+    d'examen, les salles, la répartition et la présence seront ajoutés dans une
+    version ultérieure de ce même contrat.
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`.
+
+    **Visibilité** : un concours en `BROUILLON` n'est visible que par un agent.
+    Les autres utilisateurs reçoivent une erreur 404.
+
+    **Cycle de vie d'un concours** : `BROUILLON` puis `PUBLIE` (action
+    `publication`) puis `CLOTURE` (action `cloture`). Un concours n'est
+    modifiable que tant qu'il est en `BROUILLON`, sauf son calendrier, que l'on
+    peut ajuster jusqu'à la clôture.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+
+tags:
+  - name: Etablissements
+    description: Écoles et instituts qui organisent des concours.
+  - name: Filieres
+    description: Filières proposées par un établissement.
+  - name: Concours
+    description: Concours d'entrée, avec règles, filières offertes et calendrier.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/etablissements:
+    get:
+      operationId: listerEtablissements
+      tags: [Etablissements]
+      summary: Lister les établissements
+      description: "**Accès : public.**"
+      security: []
+      x-roles: [public]
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/Page"
+        - $ref: "./common.yaml#/components/parameters/Taille"
+        - $ref: "./common.yaml#/components/parameters/Tri"
+        - name: region
+          in: query
+          description: Ne garder que les établissements de cette région.
+          schema:
+            $ref: "#/components/schemas/Region"
+        - name: type
+          in: query
+          description: Ne garder que ce type d'établissement.
+          schema:
+            $ref: "#/components/schemas/TypeEtablissement"
+        - name: q
+          in: query
+          description: Recherche dans le nom, le sigle et la ville.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Une page d'établissements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEtablissements"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+    post:
+      operationId: creerEtablissement
+      tags: [Etablissements]
+      summary: Créer un établissement
+      description: |
+        **Accès : rôle `agent`.**
+
+        Erreur 409 avec le code `DOUBLON` si un établissement du même nom
+        existe déjà dans la même ville.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Etablissement"
+      responses:
+        "201":
+          description: Établissement créé.
+          headers:
+            Location:
+              description: Adresse de l'établissement créé.
+              schema:
+                type: string
+                example: /api/etablissements/3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Etablissement"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/etablissements/{etablissementId}:
+    parameters:
+      - $ref: "#/components/parameters/EtablissementId"
+    get:
+      operationId: obtenirEtablissement
+      tags: [Etablissements]
+      summary: Obtenir un établissement
+      description: "**Accès : public.**"
+      security: []
+      x-roles: [public]
+      responses:
+        "200":
+          description: L'établissement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Etablissement"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    put:
+      operationId: modifierEtablissement
+      tags: [Etablissements]
+      summary: Modifier un établissement
+      description: |
+        **Accès : rôle `agent`.**
+
+        Remplace toutes les informations modifiables de l'établissement.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Etablissement"
+      responses:
+        "200":
+          description: Établissement modifié.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Etablissement"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/etablissements/{etablissementId}/filieres:
+    parameters:
+      - $ref: "#/components/parameters/EtablissementId"
+    get:
+      operationId: listerFilieres
+      tags: [Filieres]
+      summary: Lister les filières d'un établissement
+      description: "**Accès : public.** La liste n'est pas paginée."
+      security: []
+      x-roles: [public]
+      responses:
+        "200":
+          description: Les filières de l'établissement.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Filiere"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    post:
+      operationId: creerFiliere
+      tags: [Filieres]
+      summary: Créer une filière
+      description: |
+        **Accès : rôle `agent`.**
+
+        Erreur 409 avec le code `DOUBLON` si le `code` existe déjà dans cet
+        établissement.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Filiere"
+      responses:
+        "201":
+          description: Filière créée.
+          headers:
+            Location:
+              description: Adresse de la filière créée.
+              schema:
+                type: string
+                example: /api/filieres/7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Filiere"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/filieres/{filiereId}:
+    parameters:
+      - $ref: "#/components/parameters/FiliereId"
+    get:
+      operationId: obtenirFiliere
+      tags: [Filieres]
+      summary: Obtenir une filière
+      description: "**Accès : public.**"
+      security: []
+      x-roles: [public]
+      responses:
+        "200":
+          description: La filière.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Filiere"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    put:
+      operationId: modifierFiliere
+      tags: [Filieres]
+      summary: Modifier une filière
+      description: "**Accès : rôle `agent`.**"
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Filiere"
+      responses:
+        "200":
+          description: Filière modifiée.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Filiere"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/concours:
+    get:
+      operationId: listerConcours
+      tags: [Concours]
+      summary: Lister les concours
+      description: |
+        **Accès : public.**
+
+        Un utilisateur non agent ne voit que les concours `PUBLIE` et
+        `CLOTURE`. Un agent voit aussi les `BROUILLON`.
+
+        Pour l'écran « concours ouverts » du candidat, utiliser
+        `inscriptionsOuvertes=true`.
+      security: []
+      x-roles: [public]
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/Page"
+        - $ref: "./common.yaml#/components/parameters/Taille"
+        - $ref: "./common.yaml#/components/parameters/Tri"
+        - name: inscriptionsOuvertes
+          in: query
+          description: Si `true`, ne garde que les concours dont les inscriptions sont ouvertes à l'instant de la requête.
+          schema:
+            type: boolean
+        - name: etablissementId
+          in: query
+          description: Ne garder que les concours de cet établissement.
+          schema:
+            type: string
+            format: uuid
+        - name: region
+          in: query
+          description: Ne garder que les concours dont l'établissement est dans cette région.
+          schema:
+            $ref: "#/components/schemas/Region"
+        - name: session
+          in: query
+          description: Ne garder que cette session.
+          schema:
+            type: string
+            example: "2027"
+        - name: statut
+          in: query
+          description: Filtrer par statut. `BROUILLON` n'est accepté que pour un agent.
+          schema:
+            $ref: "#/components/schemas/StatutConcours"
+        - name: q
+          in: query
+          description: Recherche dans l'intitulé du concours et le nom de l'établissement.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Une page de concours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageConcours"
+              example:
+                content:
+                  - id: c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+                    intitule: Concours d'entrée en première année du cycle ingénieur
+                    session: "2027"
+                    etablissement:
+                      id: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+                      nom: École Nationale Supérieure Polytechnique de Yaoundé
+                      sigle: ENSPY
+                    statut: PUBLIE
+                    inscriptionsOuvertes: true
+                    fraisInscription: 25000
+                    clotureInscriptions: "2027-04-30T17:00:00+01:00"
+                    totalPlaces: 150
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+    post:
+      operationId: creerConcours
+      tags: [Concours]
+      summary: Créer un concours
+      description: |
+        **Accès : rôle `agent`.**
+
+        Le concours est créé en `BROUILLON`. Le calendrier, les règles
+        d'éligibilité et les filières offertes peuvent être fournis tout de
+        suite ou complétés ensuite avec `PUT /api/concours/{concoursId}`.
+
+        Erreurs 400 possibles, en plus de la validation des champs :
+        - `CALENDRIER_INVALIDE` : les dates ne sont pas dans l'ordre attendu ;
+        - `FILIERE_INVALIDE` : une filière n'appartient pas à l'établissement
+          du concours.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConcoursSaisie"
+      responses:
+        "201":
+          description: Concours créé, en `BROUILLON`.
+          headers:
+            Location:
+              description: Adresse du concours créé.
+              schema:
+                type: string
+                example: /api/concours/c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+
+  /api/concours/{concoursId}:
+    parameters:
+      - $ref: "#/components/parameters/ConcoursId"
+    get:
+      operationId: obtenirConcours
+      tags: [Concours]
+      summary: Obtenir le détail d'un concours
+      description: |
+        **Accès : public.** Renvoie le concours avec son calendrier, ses règles
+        d'éligibilité et ses filières offertes.
+
+        Un concours en `BROUILLON` renvoie 404 à tout utilisateur qui n'est
+        pas agent.
+      security: []
+      x-roles: [public]
+      responses:
+        "200":
+          description: Le concours.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    put:
+      operationId: modifierConcours
+      tags: [Concours]
+      summary: Modifier un concours
+      description: |
+        **Accès : rôle `agent`.**
+
+        Remplace entièrement le contenu du concours : informations générales,
+        calendrier, **la liste complète des règles** et **la liste complète
+        des filières offertes**. Pour ne rien changer à une liste, la renvoyer
+        telle quelle.
+
+        Possible seulement si le concours est en `BROUILLON`. Sinon, erreur
+        409 avec le code `CONCOURS_NON_MODIFIABLE`. Pour ajuster uniquement
+        les dates d'un concours publié, utiliser `PUT .../calendrier`.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConcoursSaisie"
+      responses:
+        "200":
+          description: Concours modifié.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/concours/{concoursId}/calendrier:
+    parameters:
+      - $ref: "#/components/parameters/ConcoursId"
+    put:
+      operationId: modifierCalendrier
+      tags: [Concours]
+      summary: Ajuster le calendrier d'un concours
+      description: |
+        **Accès : rôle `agent`.**
+
+        Permet par exemple de prolonger les inscriptions d'un concours déjà
+        publié. Possible tant que le concours n'est pas `CLOTURE`. Sinon,
+        erreur 409 avec le code `CONCOURS_NON_MODIFIABLE`.
+
+        Erreur 400 avec le code `CALENDRIER_INVALIDE` si les dates ne sont pas
+        dans l'ordre attendu.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Calendrier"
+      responses:
+        "200":
+          description: Le concours avec son nouveau calendrier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/concours/{concoursId}/publication:
+    parameters:
+      - $ref: "#/components/parameters/ConcoursId"
+    post:
+      operationId: publierConcours
+      tags: [Concours]
+      summary: Publier un concours
+      description: |
+        **Accès : rôle `agent`.** Pas de corps de requête.
+
+        Passe le concours de `BROUILLON` à `PUBLIE`. Il devient visible par
+        tous et les candidatures s'ouvrent à la date d'ouverture du calendrier.
+
+        Erreur 409 :
+        - `CONCOURS_INCOMPLET` : il manque un calendrier valide ou au moins
+          une filière offerte avec des places ;
+        - `CONCOURS_NON_MODIFIABLE` : le concours n'est pas en `BROUILLON`.
+      x-roles: [agent]
+      responses:
+        "200":
+          description: Concours publié.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/concours/{concoursId}/cloture:
+    parameters:
+      - $ref: "#/components/parameters/ConcoursId"
+    post:
+      operationId: cloturerConcours
+      tags: [Concours]
+      summary: Clôturer un concours
+      description: |
+        **Accès : rôle `agent`.** Pas de corps de requête.
+
+        Passe le concours de `PUBLIE` à `CLOTURE`. Les inscriptions sont
+        fermées, quelle que soit la date de clôture du calendrier.
+
+        Erreur 409 avec le code `ETAT_INVALIDE` si le concours n'est pas
+        `PUBLIE`.
+      x-roles: [agent]
+      responses:
+        "200":
+          description: Concours clôturé.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concours"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Jeton d'accès obtenu auprès de Keycloak. À envoyer dans l'en-tête
+        `Authorization: Bearer <jeton>`. Les rôles sont dans le jeton.
+
+  parameters:
+    EtablissementId:
+      name: etablissementId
+      in: path
+      required: true
+      description: Identifiant de l'établissement.
+      schema:
+        type: string
+        format: uuid
+    FiliereId:
+      name: filiereId
+      in: path
+      required: true
+      description: Identifiant de la filière.
+      schema:
+        type: string
+        format: uuid
+    ConcoursId:
+      name: concoursId
+      in: path
+      required: true
+      description: Identifiant du concours.
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    Region:
+      type: string
+      description: Les dix régions du Cameroun.
+      enum:
+        - ADAMAOUA
+        - CENTRE
+        - EST
+        - EXTREME_NORD
+        - LITTORAL
+        - NORD
+        - NORD_OUEST
+        - OUEST
+        - SUD
+        - SUD_OUEST
+      example: CENTRE
+
+    TypeEtablissement:
+      type: string
+      enum: [GRANDE_ECOLE, INSTITUT, BTS, AUTRE]
+      example: GRANDE_ECOLE
+
+    StatutConcours:
+      type: string
+      description: >-
+        `BROUILLON` : en préparation, visible par les agents seulement.
+        `PUBLIE` : visible de tous. `CLOTURE` : inscriptions fermées.
+      enum: [BROUILLON, PUBLIE, CLOTURE]
+      example: PUBLIE
+
+    TypeRegle:
+      type: string
+      enum: [AGE, DIPLOME, SERIE_BAC]
+      example: AGE
+
+    Diplome:
+      type: string
+      description: Diplômes pouvant être exigés. La liste est à valider avec les règles métier.
+      enum:
+        - BEPC
+        - PROBATOIRE
+        - BACCALAUREAT
+        - GCE_ADVANCED_LEVEL
+        - BTS
+        - DUT
+        - LICENCE
+        - MASTER
+      example: BACCALAUREAT
+
+    Etablissement:
+      type: object
+      description: Une école ou un institut qui organise des concours.
+      required: [nom, type, region, ville]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        nom:
+          type: string
+          minLength: 2
+          maxLength: 200
+          example: École Nationale Supérieure Polytechnique de Yaoundé
+        sigle:
+          type: string
+          maxLength: 20
+          example: ENSPY
+        type:
+          $ref: "#/components/schemas/TypeEtablissement"
+        region:
+          $ref: "#/components/schemas/Region"
+        ville:
+          type: string
+          maxLength: 100
+          example: Yaoundé
+        adresse:
+          type: string
+          maxLength: 300
+        email:
+          type: string
+          format: email
+          example: concours@etablissement.example
+        telephone:
+          type: string
+          description: Au format international, sans espace.
+          pattern: '^\+237[26][0-9]{8}$'
+          example: "+237222000000"
+        siteWeb:
+          type: string
+          format: uri
+          example: https://www.etablissement.example
+        dateCreation:
+          type: string
+          format: date-time
+          readOnly: true
+      example:
+        id: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+        nom: École Nationale Supérieure Polytechnique de Yaoundé
+        sigle: ENSPY
+        type: GRANDE_ECOLE
+        region: CENTRE
+        ville: Yaoundé
+        email: concours@etablissement.example
+        dateCreation: "2026-11-24T10:00:00+01:00"
+
+    EtablissementResume:
+      type: object
+      description: Version courte d'un établissement, pour l'inclure dans un concours.
+      required: [id, nom]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nom:
+          type: string
+        sigle:
+          type: string
+
+    Filiere:
+      type: object
+      description: >-
+        Une filière d'un établissement. Elle est ensuite proposée dans un
+        concours, avec un nombre de places (voir `FiliereOfferte`).
+      required: [code, intitule]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        etablissementId:
+          type: string
+          format: uuid
+          readOnly: true
+        code:
+          type: string
+          description: Code court, unique dans l'établissement.
+          pattern: '^[A-Z0-9_-]{2,20}$'
+          example: GIN
+        intitule:
+          type: string
+          minLength: 2
+          maxLength: 200
+          example: Génie informatique
+        description:
+          type: string
+          maxLength: 2000
+      example:
+        id: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+        etablissementId: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+        code: GIN
+        intitule: Génie informatique
+
+    Calendrier:
+      type: object
+      description: >-
+        Dates du concours. Elles doivent respecter l'ordre :
+        `ouvertureInscriptions` < `clotureInscriptions` < `debutEpreuves`
+        <= `finEpreuves` < `publicationResultats`. Sinon, erreur 400 avec le
+        code `CALENDRIER_INVALIDE`. Les heures sont à l'heure du Cameroun
+        (UTC+01:00).
+      required:
+        - ouvertureInscriptions
+        - clotureInscriptions
+        - debutEpreuves
+        - finEpreuves
+      properties:
+        ouvertureInscriptions:
+          type: string
+          format: date-time
+          example: "2027-02-01T08:00:00+01:00"
+        clotureInscriptions:
+          type: string
+          format: date-time
+          example: "2027-04-30T17:00:00+01:00"
+        debutEpreuves:
+          type: string
+          format: date
+          example: "2027-06-14"
+        finEpreuves:
+          type: string
+          format: date
+          example: "2027-06-16"
+        publicationResultats:
+          type: string
+          format: date-time
+          example: "2027-07-15T10:00:00+01:00"
+
+    RegleEligibilite:
+      type: object
+      description: |
+        Une condition à remplir pour candidater. Le champ `type` indique quels
+        autres champs sont à renseigner :
+
+        | type | champs utilisés |
+        |---|---|
+        | `AGE` | `ageMin` et/ou `ageMax`, et obligatoirement `dateReferenceAge` |
+        | `DIPLOME` | `diplomesAcceptes` (au moins un) |
+        | `SERIE_BAC` | `seriesAcceptees` (au moins une) |
+
+        Un candidat doit satisfaire **toutes** les règles du concours.
+      required: [type]
+      properties:
+        type:
+          $ref: "#/components/schemas/TypeRegle"
+        ageMin:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 17
+        ageMax:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 25
+        dateReferenceAge:
+          type: string
+          format: date
+          description: Date à laquelle l'âge du candidat est calculé.
+          example: "2027-12-31"
+        diplomesAcceptes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Diplome"
+        seriesAcceptees:
+          type: array
+          description: Séries du baccalauréat acceptées.
+          items:
+            type: string
+            maxLength: 10
+          example: [C, D, E, TI]
+      example:
+        type: AGE
+        ageMin: 17
+        ageMax: 25
+        dateReferenceAge: "2027-12-31"
+
+    FiliereOfferte:
+      type: object
+      description: Une filière proposée dans un concours, avec son nombre de places.
+      required: [filiereId, nombrePlaces]
+      properties:
+        filiereId:
+          type: string
+          format: uuid
+          description: Identifiant d'une filière de l'établissement du concours.
+        nombrePlaces:
+          type: integer
+          minimum: 1
+          example: 50
+        code:
+          type: string
+          readOnly: true
+          example: GIN
+        intitule:
+          type: string
+          readOnly: true
+          example: Génie informatique
+      example:
+        filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+        nombrePlaces: 50
+        code: GIN
+        intitule: Génie informatique
+
+    ConcoursSaisie:
+      type: object
+      description: >-
+        Contenu envoyé pour créer ou modifier un concours. Les listes `regles`
+        et `filieres` remplacent entièrement les listes existantes.
+      required: [etablissementId, intitule, session, fraisInscription, calendrier]
+      properties:
+        etablissementId:
+          type: string
+          format: uuid
+        intitule:
+          type: string
+          minLength: 3
+          maxLength: 250
+          example: Concours d'entrée en première année du cycle ingénieur
+        description:
+          type: string
+          maxLength: 5000
+        session:
+          type: string
+          description: Session du concours, par exemple l'année.
+          maxLength: 20
+          example: "2027"
+        fraisInscription:
+          type: integer
+          minimum: 0
+          description: Frais d'inscription en francs CFA (XAF), sans décimales.
+          example: 25000
+        calendrier:
+          $ref: "#/components/schemas/Calendrier"
+        regles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegleEligibilite"
+        filieres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FiliereOfferte"
+      example:
+        etablissementId: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+        intitule: Concours d'entrée en première année du cycle ingénieur
+        session: "2027"
+        fraisInscription: 25000
+        calendrier:
+          ouvertureInscriptions: "2027-02-01T08:00:00+01:00"
+          clotureInscriptions: "2027-04-30T17:00:00+01:00"
+          debutEpreuves: "2027-06-14"
+          finEpreuves: "2027-06-16"
+          publicationResultats: "2027-07-15T10:00:00+01:00"
+        regles:
+          - type: AGE
+            ageMin: 17
+            ageMax: 25
+            dateReferenceAge: "2027-12-31"
+          - type: SERIE_BAC
+            seriesAcceptees: [C, D, E, TI]
+        filieres:
+          - filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+            nombrePlaces: 50
+
+    Concours:
+      type: object
+      description: Un concours, avec son calendrier, ses règles et ses filières.
+      required:
+        - id
+        - etablissement
+        - intitule
+        - session
+        - fraisInscription
+        - statut
+        - inscriptionsOuvertes
+        - calendrier
+        - regles
+        - filieres
+      properties:
+        id:
+          type: string
+          format: uuid
+        etablissement:
+          $ref: "#/components/schemas/EtablissementResume"
+        intitule:
+          type: string
+        description:
+          type: string
+        session:
+          type: string
+        fraisInscription:
+          type: integer
+          description: En francs CFA (XAF).
+        statut:
+          $ref: "#/components/schemas/StatutConcours"
+        inscriptionsOuvertes:
+          type: boolean
+          description: >-
+            `true` si le concours est `PUBLIE` et que l'instant présent est
+            entre l'ouverture et la clôture des inscriptions. Calculé par le
+            serveur, le client ne doit pas le recalculer.
+        calendrier:
+          $ref: "#/components/schemas/Calendrier"
+        regles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegleEligibilite"
+        filieres:
+          type: array
+          items:
+            $ref: "#/components/schemas/FiliereOfferte"
+        dateCreation:
+          type: string
+          format: date-time
+        dateModification:
+          type: string
+          format: date-time
+      example:
+        id: c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+        etablissement:
+          id: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+          nom: École Nationale Supérieure Polytechnique de Yaoundé
+          sigle: ENSPY
+        intitule: Concours d'entrée en première année du cycle ingénieur
+        session: "2027"
+        fraisInscription: 25000
+        statut: PUBLIE
+        inscriptionsOuvertes: true
+        calendrier:
+          ouvertureInscriptions: "2027-02-01T08:00:00+01:00"
+          clotureInscriptions: "2027-04-30T17:00:00+01:00"
+          debutEpreuves: "2027-06-14"
+          finEpreuves: "2027-06-16"
+          publicationResultats: "2027-07-15T10:00:00+01:00"
+        regles:
+          - type: AGE
+            ageMin: 17
+            ageMax: 25
+            dateReferenceAge: "2027-12-31"
+          - type: SERIE_BAC
+            seriesAcceptees: [C, D, E, TI]
+        filieres:
+          - filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+            nombrePlaces: 50
+            code: GIN
+            intitule: Génie informatique
+        dateCreation: "2026-11-24T10:00:00+01:00"
+        dateModification: "2026-11-24T10:00:00+01:00"
+
+    ConcoursResume:
+      type: object
+      description: Version courte d'un concours, pour les listes.
+      required:
+        - id
+        - intitule
+        - session
+        - etablissement
+        - statut
+        - inscriptionsOuvertes
+        - fraisInscription
+      properties:
+        id:
+          type: string
+          format: uuid
+        intitule:
+          type: string
+        session:
+          type: string
+        etablissement:
+          $ref: "#/components/schemas/EtablissementResume"
+        statut:
+          $ref: "#/components/schemas/StatutConcours"
+        inscriptionsOuvertes:
+          type: boolean
+        fraisInscription:
+          type: integer
+          description: En francs CFA (XAF).
+        clotureInscriptions:
+          type: string
+          format: date-time
+        totalPlaces:
+          type: integer
+          description: Somme des places de toutes les filières offertes.
+
+    PageEtablissements:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/Page"
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "#/components/schemas/Etablissement"
+
+    PageConcours:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/Page"
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConcoursResume"

@@ -1,0 +1,234 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - Composants communs
+  version: 1.0.0
+  description: >-
+    Éléments partagés par tous les contrats : paramètres de pagination, format
+    d'erreur et réponses d'erreur standard. Ce fichier ne décrit aucune route.
+    Les contrats des services le référencent avec `./common.yaml#/...`.
+paths: {}
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Numéro de la page demandée, en commençant à 0.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Taille:
+      name: size
+      in: query
+      description: Nombre d'éléments par page (100 au maximum).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Tri:
+      name: sort
+      in: query
+      description: >-
+        Tri au format `champ,direction`, où la direction est `asc` ou `desc`.
+        Exemple : `intitule,asc`.
+      schema:
+        type: string
+      example: intitule,asc
+
+  schemas:
+    ErreurChamp:
+      type: object
+      description: Détail d'une erreur de validation sur un champ.
+      required: [champ, message]
+      properties:
+        champ:
+          type: string
+          description: Nom du champ concerné, tel qu'il apparaît dans le JSON.
+          example: calendrier.clotureInscriptions
+        message:
+          type: string
+          description: Explication lisible, que l'on peut afficher à l'utilisateur.
+          example: La clôture doit être postérieure à l'ouverture.
+
+    Erreur:
+      type: object
+      description: >-
+        Format de toutes les erreurs, inspiré de la norme RFC 7807
+        (`application/problem+json`). Le client se base sur `code` pour
+        décider quoi faire, et affiche `detail` à l'utilisateur.
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          description: Adresse décrivant le type d'erreur. `about:blank` par défaut.
+          example: about:blank
+        title:
+          type: string
+          description: Résumé court, identique pour toutes les erreurs d'un même type.
+          example: Requête invalide
+        status:
+          type: integer
+          description: Code HTTP, répété dans le corps.
+          example: 400
+        detail:
+          type: string
+          description: Explication de cette erreur précise.
+          example: Un ou plusieurs champs sont invalides.
+        instance:
+          type: string
+          description: Chemin de la requête qui a provoqué l'erreur.
+          example: /api/concours
+        code:
+          type: string
+          description: >-
+            Code stable, lisible par un programme. Les codes communs sont
+            listés dans `contracts/README.md`, les codes propres à un service
+            sont décrits dans son contrat.
+          example: VALIDATION_ECHEC
+        correlationId:
+          type: string
+          description: >-
+            Identifiant de la requête, à communiquer à l'équipe pour retrouver
+            la trace dans les logs.
+          example: 5d0b8f1e-3c2a-4a77-9f1b-0e6f2a9c7d44
+        timestamp:
+          type: string
+          format: date-time
+          example: "2027-03-02T09:14:25+01:00"
+        erreurs:
+          type: array
+          description: "Présent pour les erreurs de validation (400) : une entrée par champ."
+          items:
+            $ref: "#/components/schemas/ErreurChamp"
+
+    Page:
+      type: object
+      description: >-
+        Informations de pagination, communes à toutes les listes paginées.
+        Les éléments sont dans `content`, défini par chaque contrat.
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page:
+          type: integer
+          description: Numéro de la page renvoyée, en commençant à 0.
+          example: 0
+        size:
+          type: integer
+          description: Nombre d'éléments demandés par page.
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          description: Nombre total d'éléments, toutes pages confondues.
+          example: 42
+        totalPages:
+          type: integer
+          description: Nombre total de pages.
+          example: 3
+
+  responses:
+    RequeteInvalide:
+      description: La requête est mal formée ou une valeur est invalide.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Requête invalide
+            status: 400
+            detail: Un ou plusieurs champs sont invalides.
+            instance: /api/concours
+            code: VALIDATION_ECHEC
+            correlationId: 5d0b8f1e-3c2a-4a77-9f1b-0e6f2a9c7d44
+            timestamp: "2027-03-02T09:14:25+01:00"
+            erreurs:
+              - champ: intitule
+                message: Ce champ est obligatoire.
+    NonAuthentifie:
+      description: Jeton absent, invalide ou expiré. Le client doit se reconnecter.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Non authentifié
+            status: 401
+            detail: Le jeton d'accès est absent ou expiré.
+            instance: /api/concours
+            code: NON_AUTHENTIFIE
+            timestamp: "2027-03-02T09:14:25+01:00"
+    AccesRefuse:
+      description: L'utilisateur est connecté, mais son rôle ne permet pas cette action.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Accès refusé
+            status: 403
+            detail: Cette action est réservée au rôle agent.
+            instance: /api/concours
+            code: ACCES_REFUSE
+            timestamp: "2027-03-02T09:14:25+01:00"
+    Introuvable:
+      description: La ressource demandée n'existe pas (ou n'est pas visible pour ce rôle).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Ressource introuvable
+            status: 404
+            detail: Aucun élément ne correspond à cet identifiant.
+            instance: /api/concours/c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+            code: RESSOURCE_INTROUVABLE
+            timestamp: "2027-03-02T09:14:25+01:00"
+    Conflit:
+      description: >-
+        L'action est impossible dans l'état actuel de la ressource, ou crée un
+        doublon. Le `code` précise la raison.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Conflit
+            status: 409
+            detail: Ce concours n'est plus modifiable car il est publié.
+            instance: /api/concours/c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+            code: CONCOURS_NON_MODIFIABLE
+            timestamp: "2027-03-02T09:14:25+01:00"
+    TropDeRequetes:
+      description: >-
+        Limite de débit dépassée (appliquée par la gateway, sur toutes les
+        routes). Attendre le délai indiqué avant de réessayer.
+      headers:
+        Retry-After:
+          description: Nombre de secondes à attendre avant de réessayer.
+          schema:
+            type: integer
+            example: 30
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Trop de requêtes
+            status: 429
+            detail: Trop de requêtes. Réessayez dans quelques secondes.
+            code: TROP_DE_REQUETES
+            timestamp: "2027-03-02T09:14:25+01:00"
+    ErreurInterne:
+      description: Erreur inattendue côté serveur. À signaler avec le `correlationId`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Erreur"
+          example:
+            title: Erreur interne
+            status: 500
+            detail: Une erreur inattendue s'est produite.
+            code: ERREUR_INTERNE
+            correlationId: 5d0b8f1e-3c2a-4a77-9f1b-0e6f2a9c7d44
+            timestamp: "2027-03-02T09:14:25+01:00"
