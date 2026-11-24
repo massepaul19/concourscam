@@ -22,7 +22,7 @@ Pour travailler, créer une branche par tâche : `git checkout -b feature/nom-de
     ./scripts/pull-images.sh
     ./scripts/pull-deps.sh        # dépendances Maven, web, mobile
 
-Ce script télécharge PostgreSQL, Redis, MinIO, MongoDB, Kafka, RabbitMQ, Keycloak et les images de base Java. Ensuite, tout fonctionne sans connexion.
+Ces scripts téléchargent PostgreSQL, Redis, MinIO, MongoDB, Kafka, RabbitMQ, Keycloak et les images de base Java. Ensuite, tout fonctionne sans connexion.
 
 ## 4. Lancer le projet
 

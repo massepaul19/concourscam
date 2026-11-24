@@ -123,7 +123,7 @@ Mémoire conseillée : 8 Go de RAM libres pour lancer les 15 conteneurs.
 ### 6.1 Premier lancement
 
 ```bash
-git clone <url-du-depot> concourscam
+git clone https://github.com/massepaul19/concourscam.git concourscam
 cd concourscam
 cp .env.example .env        # puis adapter les valeurs si besoin
 ./scripts/pull-images.sh     # images Docker
