@@ -333,6 +333,8 @@ Les tests propres à un service sont dans `services/<service>/src/test/`.
 | `guide-programmation.md` | Méthode de travail par itération : étapes backend, front, conteneur, tests, intégration |
 | `guide-demarrage.md` | Lancer le projet sur sa machine : récupération, téléchargement des images, lancement, arrêt |
 | `guide-front.md` | Guide des développeurs front : connexion, rôles, écrans et routes API, erreurs, simulations |
+| `guide-ci-tunnel.pdf` | Clé SSH de déploiement, secrets GitHub, tunnel, Nginx, tableau des tâches |
+| `guide-github-actions.md` | Workflows GitHub Actions : ce que chacun fait, les lancer et les suivre depuis le terminal, dépannage |
 | `adr/0001-quinze-conteneurs.md` | Décision : limiter l'architecture à 15 conteneurs |
 | `adr/0002-postgresql-unique-plusieurs-bases.md` | Décision : une instance PostgreSQL, une base par service |
 | `adr/0003-sans-eureka-ni-config-server.md` | Décision : Kubernetes remplace Eureka et Config Server |
@@ -358,6 +360,8 @@ Les tests propres à un service sont dans `services/<service>/src/test/`.
 | Architecte / Lead | `contracts/`, `docs/adr/`, `services/gateway/`, règles d'éligibilité, intégrations (Mobile Money, SMS, EtatCivil+) |
 | Backend | `services/*` (hors gateway), migrations SQL |
 | Frontend / Mobile | `web/`, `mobile/`, lecture de `contracts/openapi/`, `mocks/`, `docs/guide-front.md` |
+| `guide-ci-tunnel.pdf` | Clé SSH de déploiement, secrets GitHub, tunnel, Nginx, tableau des tâches |
+| `guide-github-actions.md` | Workflows GitHub Actions : ce que chacun fait, les lancer et les suivre depuis le terminal, dépannage |
 | DevOps | `infra/`, `k8s/`, `ansible/`, `tests/load/`, `docker-compose.yml`, `.gitlab-ci.yml` |
 
 ---
