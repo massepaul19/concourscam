@@ -6,7 +6,7 @@
 
 | Personne | Rôle |
 |---|---|
-| Paul-Basthylle | architecture, DevOps, back-end |
+| Paul-Basthylle |  |
 | Estelle | front-end (web) |
 | Donald | à préciser |
 
