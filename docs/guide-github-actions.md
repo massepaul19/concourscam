@@ -67,7 +67,7 @@ L'identifiant `<id>` est le nombre de la colonne ID de `gh run list`. Pour suivr
 ## 6. Les secrets
 
     gh secret list                            # noms des secrets (jamais leurs valeurs)
-    gh secret set VPS_HOST -b "62.171.144.139"
+    gh secret set VPS_HOST -b "<IP-DU-VPS>"
     gh secret set VPS_SSH_KEY < ~/.ssh/concourscam_deploy
 
 Une valeur ne peut pas être relue : pour la changer, on la remet avec `gh secret set`. Aucun secret ne s'écrit dans un fichier du dépôt.
