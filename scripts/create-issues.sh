@@ -49,5 +49,5 @@ t "Web : liste des concours (ListeConcours)" "frontend,iteration-1" "Contrat de 
 t "Web : connexion Keycloak et gestion du jeton" "frontend,iteration-1" ""
 t "Manifests Kubernetes (k8s/base) et script k8s-apply.sh" "devops" ""
 t "Tests de charge k6 (5 000 consultations par minute)" "devops" ""
-gh issue list -R "$R" --state open --limit 200 --json url --jq ".[].url" | while read -r u; do gh project item-add "$NUM" --owner "$OWNER" --url "$u" >/dev/null && echo "  > tableau : $u"; done
+gh issue list -R "$R" --state open --limit 200 --json url --jq "sort_by(.number)[].url" | while read -r u; do gh project item-add "$NUM" --owner "$OWNER" --url "$u" >/dev/null && echo "  > tableau : $u"; done
 echo "==> Terminé : https://github.com/users/$OWNER/projects/$NUM"

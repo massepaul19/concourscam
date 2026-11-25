@@ -1,0 +1,40 @@
+name: Web
+on:
+  push:
+    paths: ['web/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: hashFiles('web/package.json') != ''
+        with:
+          node-version: 20
+      - name: Dépendances, lint, build
+        if: hashFiles('web/package.json') != ''
+        working-directory: web
+        env:
+          VITE_API_URL: https://concourscam.services-ztf.com
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit; fi
+          npm run lint --if-present
+          npm run build
+      - name: Déployer sur le VPS
+        if: github.ref == 'refs/heads/main' && hashFiles('web/package.json') != ''
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT }}
+          USER_VPS: ${{ secrets.VPS_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$PORT" "$HOST" >> ~/.ssh/known_hosts
+          rsync -az --delete --exclude 'm/' --exclude 'downloads/' \
+            -e "ssh -i ~/.ssh/id_deploy -p $PORT" \
+            web/dist/ "$USER_VPS@$HOST:/var/www/concourscam/"

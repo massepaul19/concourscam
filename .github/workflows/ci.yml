@@ -2,8 +2,13 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend:
+    name: Back-end (Maven)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,3 +18,18 @@ jobs:
           java-version: 21
           cache: maven
       - run: mvn -B test
+
+  contrats:
+    name: Contrats OpenAPI
+    runs-on: ubuntu-latest
+    continue-on-error: true   # informatif pour l'instant ; retirer cette ligne pour le rendre bloquant
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx --yes @stoplight/spectral-cli lint "contracts/openapi/*.yaml" --fail-severity=error
+
+  compose:
+    name: docker-compose valide
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env && docker compose config -q
