@@ -63,3 +63,7 @@ Tous les conteneurs doivent être « running » ou « healthy ».
 ## 8. Pour le dev front
 
 Pas besoin de lancer le backend au début : utiliser la simulation des API (voir `mocks/README.md` et `contracts/README.md`).
+
+## Les scripts
+
+Le rôle de chaque script du dossier `scripts/` et l'ordre de lancement d'une session de travail sont décrits dans [scripts/README.md](../scripts/README.md).
