@@ -1,0 +1,29 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: concours-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/concours_db
+    username: concours
+    password: concours
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  # Provisoire : Kafka désactivé.
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
