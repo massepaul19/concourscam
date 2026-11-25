@@ -50,3 +50,4 @@ infra/**/data/
 *.key
 *.p12
 *.jks
+scripts/vitrine-up.sh
