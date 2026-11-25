@@ -19,7 +19,7 @@ public class EtablissementController {
     private static final Map<String, String> TRIS = Map.of("nom", "nom", "sigle", "sigle", "ville", "ville",
             "region", "region", "type", "type", "dateCreation", "date_creation");
 
-    private static final String COLONNES = "SELECT id, nom, sigle, type, region, ville, adresse, email, "
+    static final String COLONNES = "SELECT id, nom, sigle, type, region, ville, adresse, email, "
             + "telephone, site_web, date_creation FROM etablissement ";
 
     private static final String FILTRES = """
@@ -32,7 +32,7 @@ public class EtablissementController {
 
     EtablissementController(JdbcClient db) { this.db = db; }
 
-    private static Dto.Etablissement mapper(ResultSet rs, int i) throws SQLException {
+    static Dto.Etablissement mapper(ResultSet rs, int i) throws SQLException {
         return new Dto.Etablissement(rs.getObject("id", UUID.class), rs.getString("nom"), rs.getString("sigle"),
                 rs.getString("type"), rs.getString("region"), rs.getString("ville"), rs.getString("adresse"),
                 rs.getString("email"), rs.getString("telephone"), rs.getString("site_web"),

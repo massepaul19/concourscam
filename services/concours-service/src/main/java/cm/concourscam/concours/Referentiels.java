@@ -19,5 +19,10 @@ final class Referentiels {
     }
 
     /** Provisoire : sera lu dans le jeton Keycloak quand la sécurité sera branchée. */
-    static boolean estAgent() { return false; }
+    static boolean estAgent() { return Boolean.parseBoolean(System.getenv("CONCOURS_AGENT_LOCAL")); }
+
+    /** 403 si l'appelant n'est pas agent. */
+    static void exigerAgent() {
+        if (!estAgent()) throw ApiException.refuse("Cette action est réservée aux agents.");
+    }
 }

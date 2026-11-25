@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -32,6 +33,13 @@ public class GestionErreurs {
         var champ = new Erreur.ErreurChamp(e.getName(), "Valeur invalide.");
         return reponse(400, "Requête invalide", "Un ou plusieurs champs sont invalides.",
                 "VALIDATION_ECHEC", List.of(champ), req, nouvelId());
+    }
+
+    /** Corps absent ou JSON mal formé. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Erreur> jsonIllisible(HttpMessageNotReadableException e, HttpServletRequest req) {
+        return reponse(400, "Requête invalide", "Le corps de la requête est absent ou n'est pas un JSON valide.",
+                "VALIDATION_ECHEC", null, req, nouvelId());
     }
 
     @ExceptionHandler(Exception.class)
