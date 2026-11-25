@@ -7,7 +7,7 @@
 | Personne | Rôle |
 |---|---|
 | Paul-Basthylle |  |
-| Estelle | front-end (web) |
+| Estelle | front-end (web et mobile) |
 | Donald | à préciser |
 
 ## Le contrat d'abord
