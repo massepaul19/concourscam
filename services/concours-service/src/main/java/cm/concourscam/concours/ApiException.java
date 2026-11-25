@@ -21,6 +21,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(404, "RESSOURCE_INTROUVABLE", "Ressource introuvable", detail, null);
     }
 
+    static ApiException refuse(String detail) {
+        return new ApiException(403, "ACCES_REFUSE", "Accès refusé", detail, null);
+    }
+
     static ApiException invalide(String champ, String message) {
         return invalide(List.of(new Erreur.ErreurChamp(champ, message)));
     }

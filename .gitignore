@@ -51,3 +51,4 @@ infra/**/data/
 *.p12
 *.jks
 scripts/vitrine-up.sh
+Mes_rapports/

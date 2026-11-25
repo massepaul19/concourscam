@@ -57,7 +57,7 @@ public class ConcoursController {
         Referentiels.verifier("region", region, Referentiels.REGIONS);
         Referentiels.verifier("statut", statut, Referentiels.STATUTS);
         if ("BROUILLON".equals(statut) && !Referentiels.estAgent()) {
-            throw ApiException.invalide("statut", "BROUILLON n'est accepté que pour un agent.");
+            throw ApiException.refuse("Le statut BROUILLON est réservé aux agents.");
         }
         Pagination.verifier(page, size);
         String tri = Pagination.tri(sort, TRIS, "clotureInscriptions,asc");
