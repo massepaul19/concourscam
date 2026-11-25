@@ -21,12 +21,26 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 
 | Service | Contrat | État |
 |---|---|---|
-| `concours-service` | `openapi/concours-service.yaml` | Écrit : catalogue (établissements, filières, concours). Centres et salles à venir |
+| `concours-service` | `openapi/concours-service.yaml` | Écrit (itération 1) : catalogue (établissements, filières, concours). Lecture implémentée, écriture en cours. Centres et salles à venir |
 | `candidature-service` | `openapi/candidature-service.yaml` | À écrire (itération 2) |
 | `paiement-service` | `openapi/paiement-service.yaml` | À écrire (itération 3) |
 | `deliberation-service` | `openapi/deliberation-service.yaml` | À écrire (itération 5) |
 | `resultat-service` | `openapi/resultat-service.yaml` | À écrire (itération 6) |
 | `notification-service` | `openapi/notification-service.yaml` | À écrire (itération 7) |
+
+### Routes de `concours-service` : ce qui répond déjà
+
+| Route | État |
+|---|---|
+| `GET /api/etablissements`, `GET /api/etablissements/{id}`, `GET /api/etablissements/{id}/filieres` | Implémentée |
+| `GET /api/filieres/{id}` | Implémentée |
+| `GET /api/concours`, `GET /api/concours/{id}` | Implémentée |
+| Création et modification (`POST`, `PUT`) des établissements, filières et concours | Écrite dans le contrat, pas encore implémentée |
+| `/api/concours/{id}/calendrier`, `/publication`, `/cloture` | Écrite dans le contrat, pas encore implémentée |
+
+Pour une route « pas encore implémentée », utiliser la simulation Prism (section 3). Ce tableau est mis à jour à chaque route livrée.
+
+**Rythme** : un contrat par itération. Il est gelé pendant l'itération (section 7), le backend l'implémente route par route, et le contrat de l'itération suivante s'écrit ensuite.
 
 ---
 
@@ -81,7 +95,7 @@ npx @openapitools/openapi-generator-cli generate \
 
    Si le contrat change, le code généré change aussi, et les écarts apparaissent à la compilation. Le dossier `generated/` ne se modifie jamais à la main.
 
-4. **Basculer sur la vraie API** quand le backend est prêt : remplacer l'adresse `http://localhost:4010` par celle de la gateway `http://localhost:8090`. Rien d'autre ne doit changer.
+4. **Basculer sur la vraie API** quand le backend est prêt : remplacer l'adresse `http://localhost:4010` par celle de la gateway `http://localhost:8090`, ou celle du tunnel pendant les créneaux du développeur backend (section 4). Rien d'autre ne doit changer.
 
 ### Développeur backend
 
@@ -99,8 +113,41 @@ npx @openapitools/openapi-generator-cli generate \
 |---|---|
 | Développement (gateway) | `http://localhost:8090` |
 | Simulation (Prism) | `http://localhost:4010` |
+| Développement partagé (tunnel) | `https://concourscam.services-ztf.com` : répond seulement pendant les créneaux du développeur backend |
 
 Les clients n'appellent que la gateway. Toutes les routes commencent par `/api`. Il n'y a pas de numéro de version dans l'adresse : à la place, un contrat est gelé pour toute la durée d'une itération (voir `docs/guide-programmation.md`).
+
+### Quelle adresse utiliser ?
+
+```bash
+# Cas 1 : vous êtes le développeur backend, l'application tourne sur votre poste
+BASE=http://localhost:8090
+
+# Cas 2 : vous êtes développeur web ou mobile et le backend est démarré chez le développeur backend
+BASE=https://concourscam.services-ztf.com
+# Avant de l'utiliser, vérifier qu'il est bien démarré :
+#   200        = oui, vous pouvez travailler
+#   502 / 504  = non (pas de créneau en cours) : passez au cas 3
+curl -s -o /dev/null -w "%{http_code}\n" "$BASE/api/etablissements?size=1"
+
+# Cas 3 : le backend n'est pas démarré, ou la route n'est pas encore implémentée
+# (voir « Routes de concours-service : ce qui répond déjà ») : simulation Prism
+BASE=http://localhost:4010
+```
+
+Dans tous les cas, le reste ne change pas : mêmes chemins, mêmes réponses. Seul `BASE` change.
+
+### Développer à distance, sans partager le code
+
+Le backend n'est pas hébergé sur un serveur : il tourne sur le poste du développeur backend, et un tunnel le rend joignable depuis le VPS.
+
+1. Le développeur backend annonce un **créneau** (par exemple « 14 h à 16 h ») et démarre l'application.
+2. Pendant ce créneau, le développeur web ou mobile appelle l'adresse du tunnel, comme n'importe quelle API, sans rien installer. Il n'a besoin ni du code backend, ni de la base de données.
+3. En dehors des créneaux, l'adresse ne répond pas : utiliser la simulation Prism (section 3).
+
+L'adresse du tunnel mène à la gateway : les chemins sont les mêmes qu'en local (`/api/concours`...). Seule la base de l'adresse change.
+
+**CORS** : un front qui tourne dans le navigateur (par exemple sur `http://localhost:3000`) appelle une autre origine. Le navigateur bloque la réponse tant que la gateway n'autorise pas cette origine. Ce n'est pas encore configuré : le signaler au développeur backend dès le premier appel bloqué.
 
 ### Noms et formats
 

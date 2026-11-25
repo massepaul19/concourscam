@@ -1,33 +1,34 @@
 package cm.concourscam.concours;
 
-import java.util.List;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class FiliereController {
 
-    record Filiere(long id, String etablissement, String nom, String niveau, int places) {}
+    static final String COLONNES = "SELECT id, etablissement_id, code, intitule, description FROM filiere ";
 
     private final JdbcClient db;
 
     FiliereController(JdbcClient db) { this.db = db; }
 
-    /** GET /api/filieres?etablissement=ENSPY (le filtre est facultatif) */
-    @GetMapping("/api/filieres")
-    public List<Filiere> liste(@RequestParam(required = false) String etablissement) {
-        return db.sql("""
-                SELECT f.id, e.code AS etablissement, f.nom, f.niveau, f.places
-                FROM filiere f
-                JOIN etablissement e ON e.id = f.etablissement_id
-                WHERE (CAST(:etab AS VARCHAR) IS NULL OR e.code = :etab)
-                ORDER BY f.id
-                """)
-                .param("etab", etablissement)
-                .query((rs, i) -> new Filiere(rs.getLong("id"), rs.getString("etablissement"),
-                        rs.getString("nom"), rs.getString("niveau"), rs.getInt("places")))
-                .list();
+    static Dto.Filiere mapper(ResultSet rs, int i) throws SQLException {
+        return new Dto.Filiere(rs.getObject("id", UUID.class), rs.getObject("etablissement_id", UUID.class),
+                rs.getString("code"), rs.getString("intitule"), rs.getString("description"));
+    }
+
+    /** GET /api/filieres/{filiereId} */
+    @GetMapping("/api/filieres/{filiereId}")
+    public Dto.Filiere detail(@PathVariable UUID filiereId) {
+        return db.sql(COLONNES + "WHERE id = :id")
+                .param("id", filiereId)
+                .query(FiliereController::mapper)
+                .optional()
+                .orElseThrow(() -> ApiException.introuvable("Aucune filière ne correspond à cet identifiant."));
     }
 }

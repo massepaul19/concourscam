@@ -1,0 +1,37 @@
+package cm.concourscam.concours;
+
+import java.util.List;
+
+/** Erreur métier : le gestionnaire d'erreurs la transforme en réponse du contrat. */
+public class ApiException extends RuntimeException {
+    private final int status;
+    private final String code;
+    private final String title;
+    private final List<Erreur.ErreurChamp> erreurs;
+
+    ApiException(int status, String code, String title, String detail, List<Erreur.ErreurChamp> erreurs) {
+        super(detail);
+        this.status = status;
+        this.code = code;
+        this.title = title;
+        this.erreurs = erreurs;
+    }
+
+    static ApiException introuvable(String detail) {
+        return new ApiException(404, "RESSOURCE_INTROUVABLE", "Ressource introuvable", detail, null);
+    }
+
+    static ApiException invalide(String champ, String message) {
+        return invalide(List.of(new Erreur.ErreurChamp(champ, message)));
+    }
+
+    static ApiException invalide(List<Erreur.ErreurChamp> erreurs) {
+        return new ApiException(400, "VALIDATION_ECHEC", "Requête invalide",
+                "Un ou plusieurs champs sont invalides.", erreurs);
+    }
+
+    int status() { return status; }
+    String code() { return code; }
+    String title() { return title; }
+    List<Erreur.ErreurChamp> erreurs() { return erreurs; }
+}
