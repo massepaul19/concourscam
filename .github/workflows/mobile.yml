@@ -11,37 +11,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - id: chk
+        run: if [ -s mobile/pubspec.yaml ]; then echo ready=true >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-java@v4
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: 17
       - uses: subosito/flutter-action@v2
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         with:
           channel: stable
           cache: true
       - name: Dépendances et analyse
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         working-directory: mobile
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Flutter web
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         working-directory: mobile
         run: flutter build web --release --base-href /m/
       - name: APK
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         working-directory: mobile
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
-        if: hashFiles('mobile/pubspec.yaml') != ''
+        if: steps.chk.outputs.ready == 'true'
         with:
           name: concourscam-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
       - name: Déployer sur le VPS
-        if: github.ref == 'refs/heads/main' && hashFiles('mobile/pubspec.yaml') != ''
+        if: github.ref == 'refs/heads/main' && steps.chk.outputs.ready == 'true'
         env:
           KEY: ${{ secrets.VPS_SSH_KEY }}
           HOST: ${{ secrets.VPS_HOST }}

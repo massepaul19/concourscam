@@ -11,12 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - id: chk
+        run: if [ -s web/package.json ]; then echo ready=true >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v4
-        if: hashFiles('web/package.json') != ''
+        if: steps.chk.outputs.ready == 'true'
         with:
           node-version: 20
       - name: Dépendances, lint, build
-        if: hashFiles('web/package.json') != ''
+        if: steps.chk.outputs.ready == 'true'
         working-directory: web
         env:
           VITE_API_URL: https://concourscam.services-ztf.com
@@ -25,7 +27,7 @@ jobs:
           npm run lint --if-present
           npm run build
       - name: Déployer sur le VPS
-        if: github.ref == 'refs/heads/main' && hashFiles('web/package.json') != ''
+        if: github.ref == 'refs/heads/main' && steps.chk.outputs.ready == 'true'
         env:
           KEY: ${{ secrets.VPS_SSH_KEY }}
           HOST: ${{ secrets.VPS_HOST }}
