@@ -1,0 +1,25 @@
+{
+  "realm": "concourscam",
+  "enabled": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "candidat", "description": "Personne qui passe le concours" },
+      { "name": "agent", "description": "Agent d'un établissement : catalogue et dossiers" },
+      { "name": "surveillant", "description": "Surveille les épreuves" },
+      { "name": "correcteur", "description": "Corrige les copies anonymes" },
+      { "name": "president_jury", "description": "Préside la délibération" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "concourscam-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:3000/*", "https://concourscam.services-ztf.com/*"],
+      "webOrigins": ["http://localhost:3000", "https://concourscam.services-ztf.com"]
+    }
+  ]
+}

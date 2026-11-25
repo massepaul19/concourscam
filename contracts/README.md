@@ -21,7 +21,7 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 
 | Service | Contrat | État |
 |---|---|---|
-| `concours-service` | `openapi/concours-service.yaml` | Écrit (itération 1) : catalogue (établissements, filières, concours). Lecture implémentée, écriture en cours. Centres et salles à venir |
+| `concours-service` | `openapi/concours-service.yaml` | Écrit (itération 1) : catalogue (établissements, filières, concours). Lecture et écriture implémentées. Centres et salles à venir |
 | `candidature-service` | `openapi/candidature-service.yaml` | À écrire (itération 2) |
 | `paiement-service` | `openapi/paiement-service.yaml` | À écrire (itération 3) |
 | `deliberation-service` | `openapi/deliberation-service.yaml` | À écrire (itération 5) |
@@ -35,10 +35,12 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 | `GET /api/etablissements`, `GET /api/etablissements/{id}`, `GET /api/etablissements/{id}/filieres` | Implémentée |
 | `GET /api/filieres/{id}` | Implémentée |
 | `GET /api/concours`, `GET /api/concours/{id}` | Implémentée |
-| Création et modification (`POST`, `PUT`) des établissements, filières et concours | Écrite dans le contrat, pas encore implémentée |
-| `/api/concours/{id}/calendrier`, `/publication`, `/cloture` | Écrite dans le contrat, pas encore implémentée |
+| `POST` et `PUT` des établissements, `POST /api/etablissements/{id}/filieres`, `PUT /api/filieres/{id}`, `POST` et `PUT` des concours | Implémentée (réservée aux agents) |
+| `PUT /api/concours/{id}/calendrier`, `POST .../publication`, `POST .../cloture` | Implémentée (réservée aux agents) |
 
 Pour une route « pas encore implémentée », utiliser la simulation Prism (section 3). Ce tableau est mis à jour à chaque route livrée.
+
+**Routes réservées aux agents** : elles exigent un jeton Keycloak avec le rôle `agent` (sans jeton : `401 NON_AUTHENTIFIE`, autre rôle : `403 ACCES_REFUSE`). Pour obtenir un jeton de test, voir `scripts/README.md`.
 
 **Rythme** : un contrat par itération. Il est gelé pendant l'itération (section 7), le backend l'implémente route par route, et le contrat de l'itération suivante s'écrit ensuite.
 
@@ -147,7 +149,7 @@ Le backend n'est pas hébergé sur un serveur : il tourne sur le poste du dével
 
 L'adresse du tunnel mène à la gateway : les chemins sont les mêmes qu'en local (`/api/concours`...). Seule la base de l'adresse change.
 
-**CORS** : un front qui tourne dans le navigateur (par exemple sur `http://localhost:3000`) appelle une autre origine. Le navigateur bloque la réponse tant que la gateway n'autorise pas cette origine. Ce n'est pas encore configuré : le signaler au développeur backend dès le premier appel bloqué.
+**CORS** : un front qui tourne dans le navigateur (par exemple sur `http://localhost:3000`) appelle une autre origine. Le navigateur bloque la réponse tant que la gateway n'autorise pas cette origine. La gateway autorise `http://localhost:3000` et `https://concourscam.services-ztf.com`. Pour une autre origine, le signaler au développeur backend.
 
 ### Noms et formats
 

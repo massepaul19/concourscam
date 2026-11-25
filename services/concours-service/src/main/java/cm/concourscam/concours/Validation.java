@@ -51,6 +51,12 @@ final class Validation {
         return this;
     }
 
+    /** Ajoute une erreur si la condition est vraie. */
+    Validation si(boolean anomalie, String champ, String message) {
+        if (anomalie) ajouter(champ, message);
+        return this;
+    }
+
     void lever() {
         if (!erreurs.isEmpty()) throw ApiException.invalide(erreurs);
     }

@@ -19,7 +19,10 @@ final class Referentiels {
     }
 
     /** Provisoire : sera lu dans le jeton Keycloak quand la sécurité sera branchée. */
-    static boolean estAgent() { return Boolean.parseBoolean(System.getenv("CONCOURS_AGENT_LOCAL")); }
+    static boolean estAgent() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_agent"));
+    }
 
     /** 403 si l'appelant n'est pas agent. */
     static void exigerAgent() {

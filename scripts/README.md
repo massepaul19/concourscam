@@ -52,3 +52,23 @@ Ensuite, à chaque session :
 6. Après chaque modification d'un fichier `.java` : `./scripts/dev-reload.sh concours-service`.
 
 Pour arrêter : `Ctrl+C` dans chaque terminal, puis `docker stop pg-concours`.
+
+## Keycloak de développement et jetons
+
+Les routes d'écriture exigent un jeton Keycloak avec le rôle `agent` (sans jeton : 401, autre rôle : 403).
+
+| Script | Rôle |
+|---|---|
+| `keycloak-dev.sh` | Démarre Keycloak (port 8180, base jetable) avec le realm `concourscam` (`infra/keycloak/`) et crée deux comptes de test, `candidat1` et `agent1`, avec le mot de passe saisi. Le démarrage prend 1 à 2 minutes. Arrêt : `docker stop keycloak-dev`. |
+
+Obtenir un jeton :
+
+```bash
+read -r -s -p "Mot de passe : " PW; echo
+TOKEN=$(curl -s -d client_id=concourscam-web -d grant_type=password -d username=agent1 -d password="$PW" \
+  http://localhost:8180/realms/concourscam/protocol/openid-connect/token \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8090/api/concours
+```
+
+**Avant d'ouvrir le tunnel** : le tunnel expose aussi Keycloak. Les comptes de test seraient alors utilisables depuis Internet : utiliser un mot de passe long, ou arrêter Keycloak.
