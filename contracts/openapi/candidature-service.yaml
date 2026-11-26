@@ -1,0 +1,842 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - candidature-service
+  version: 1.0.0
+  description: |
+    Profil du candidat, candidatures, pièces justificatives et contrôle
+    d'éligibilité.
+
+    **Périmètre de cette version** : l'itération 2. Le paiement
+    (itération 3), la validation et le rejet par l'agent (itération 4)
+    seront ajoutés dans une version ultérieure de ce même contrat.
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`.
+
+    **Cycle de vie d'une candidature** : `BROUILLON` puis `SOUMISE` (action
+    `soumission`). Une candidature n'est modifiable que tant qu'elle est en
+    `BROUILLON`.
+
+    **Contrôle d'éligibilité** : à la création d'une candidature, le service
+    récupère les règles du concours (voir `concours-service`) et les compare
+    au profil du candidat. Un candidat doit satisfaire **toutes** les règles.
+    Un concours sans règle n'impose aucune condition. En cas de refus, la
+    réponse est une erreur 422 dont le `code` indique la règle non respectée.
+
+    **Visibilité** : un candidat ne voit que ses propres candidatures (404
+    sinon). Un agent voit les candidatures **soumises** des concours de son
+    établissement.
+
+    **Valeurs provisoires** : la liste des pièces et leurs limites (section
+    `Piece`) sont à valider avec le métier.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+
+tags:
+  - name: Candidat
+    description: Profil du candidat connecté.
+  - name: Candidatures
+    description: Dossiers de candidature à un concours.
+  - name: Pieces
+    description: Pièces justificatives d'une candidature.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/candidats/moi:
+    get:
+      operationId: obtenirMonProfil
+      tags: [Candidat]
+      summary: Obtenir mon profil
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Erreur 404 tant que le candidat n'a jamais enregistré son profil.
+      x-roles: [candidat]
+      responses:
+        "200":
+          description: Le profil du candidat connecté.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidat"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    put:
+      operationId: enregistrerMonProfil
+      tags: [Candidat]
+      summary: Créer ou modifier mon profil
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Crée le profil au premier appel, le remplace ensuite. Modifier le
+        profil ne change pas les candidatures déjà créées : l'éligibilité a
+        été contrôlée au moment de leur création.
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Candidat"
+      responses:
+        "200":
+          description: Profil enregistré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidat"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+
+  /api/candidatures:
+    get:
+      operationId: listerCandidatures
+      tags: [Candidatures]
+      summary: Lister les candidatures d'un concours
+      description: |
+        **Accès : rôle `agent`.**
+
+        Ne renvoie que les candidatures `SOUMISE` d'un concours de
+        l'établissement de l'agent. Pour un concours d'un autre
+        établissement : 404.
+      x-roles: [agent]
+      parameters:
+        - name: concoursId
+          in: query
+          required: true
+          description: Concours dont on veut les candidatures.
+          schema:
+            type: string
+            format: uuid
+        - name: filiereId
+          in: query
+          description: Ne garder que les candidatures à cette filière.
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: Recherche dans le nom, le prénom et le numéro de dossier.
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: "./common.yaml#/components/parameters/Page"
+        - $ref: "./common.yaml#/components/parameters/Taille"
+        - $ref: "./common.yaml#/components/parameters/Tri"
+      responses:
+        "200":
+          description: Une page de candidatures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageCandidatures"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    post:
+      operationId: creerCandidature
+      tags: [Candidatures]
+      summary: Créer une candidature
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Crée un dossier en `BROUILLON` après contrôle d'éligibilité.
+
+        Erreurs 400 :
+        - `FILIERE_INVALIDE` : la filière n'est pas offerte par ce concours.
+
+        Erreurs 409 :
+        - `INSCRIPTIONS_FERMEES` : le concours n'est pas ouvert aux
+          inscriptions à cet instant ;
+        - `CANDIDATURE_EXISTANTE` : ce candidat a déjà une candidature à ce
+          concours ;
+        - `PROFIL_INCOMPLET` : il manque dans le profil une information
+          nécessaire au contrôle (date de naissance, diplôme, série).
+
+        Erreurs 422 (candidat non éligible) :
+        - `AGE_HORS_LIMITES` ;
+        - `DIPLOME_NON_ACCEPTE` ;
+        - `SERIE_NON_ACCEPTEE`.
+
+        Erreur 404 si le concours n'existe pas ou n'est pas visible.
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidatureCreation"
+      responses:
+        "201":
+          description: Candidature créée, en `BROUILLON`.
+          headers:
+            Location:
+              description: Adresse de la candidature créée.
+              schema:
+                type: string
+                example: /api/candidatures/9e2b7c41-6d08-4f3a-b5a1-3c7d90e8f216
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidature"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+        "422":
+          $ref: "#/components/responses/NonEligible"
+
+  /api/candidatures/moi:
+    get:
+      operationId: listerMesCandidatures
+      tags: [Candidatures]
+      summary: Lister mes candidatures
+      description: |
+        **Accès : rôle `candidat`.** Toutes les candidatures du candidat
+        connecté, quel que soit leur statut. La liste n'est pas paginée.
+      x-roles: [candidat]
+      responses:
+        "200":
+          description: Les candidatures du candidat connecté.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CandidatureResume"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+
+  /api/candidatures/{candidatureId}:
+    parameters:
+      - $ref: "#/components/parameters/CandidatureId"
+    get:
+      operationId: obtenirCandidature
+      tags: [Candidatures]
+      summary: Obtenir une candidature
+      description: |
+        **Accès : rôles `candidat` et `agent`.**
+
+        Un candidat n'accède qu'à ses propres candidatures. Un agent
+        n'accède qu'aux candidatures `SOUMISE` des concours de son
+        établissement. Sinon : 404.
+      x-roles: [candidat, agent]
+      responses:
+        "200":
+          description: La candidature, avec ses pièces.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidature"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+    put:
+      operationId: modifierCandidature
+      tags: [Candidatures]
+      summary: Modifier un brouillon
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Permet de changer la filière choisie. Le contrôle d'éligibilité n'est
+        pas refait : il porte sur le concours, pas sur la filière.
+
+        Erreurs :
+        - 400 `FILIERE_INVALIDE` : la filière n'est pas offerte par ce
+          concours ;
+        - 409 `CANDIDATURE_NON_MODIFIABLE` : la candidature n'est plus en
+          `BROUILLON`.
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidatureModification"
+      responses:
+        "200":
+          description: Candidature modifiée.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidature"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/candidatures/{candidatureId}/pieces:
+    parameters:
+      - $ref: "#/components/parameters/CandidatureId"
+    post:
+      operationId: ajouterPiece
+      tags: [Pieces]
+      summary: Ajouter une pièce
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Envoi d'un fichier en `multipart/form-data`. Formats acceptés : PDF,
+        JPEG, PNG. Taille maximale : 5 Mo. Une seule pièce par type, sauf
+        `AUTRE` (5 au maximum) : envoyer une pièce d'un type déjà présent
+        remplace la précédente.
+
+        Erreurs 400 :
+        - `FICHIER_TROP_GROS` ;
+        - `FORMAT_NON_ACCEPTE` ;
+        - `TROP_DE_PIECES` : plus de 5 pièces de type `AUTRE`.
+
+        Erreur 409 `CANDIDATURE_NON_MODIFIABLE` si la candidature n'est plus
+        en `BROUILLON`.
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [type, fichier]
+              properties:
+                type:
+                  $ref: "#/components/schemas/TypePiece"
+                fichier:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Pièce ajoutée.
+          headers:
+            Location:
+              description: Adresse de la pièce créée.
+              schema:
+                type: string
+                example: /api/candidatures/9e2b7c41-6d08-4f3a-b5a1-3c7d90e8f216/pieces/2a6f1d83-47b9-4e0c-8c35-b1d94e7a0f62
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Piece"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/candidatures/{candidatureId}/pieces/{pieceId}:
+    parameters:
+      - $ref: "#/components/parameters/CandidatureId"
+      - $ref: "#/components/parameters/PieceId"
+    delete:
+      operationId: retirerPiece
+      tags: [Pieces]
+      summary: Retirer une pièce
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Erreur 409 `CANDIDATURE_NON_MODIFIABLE` si la candidature n'est plus
+        en `BROUILLON`.
+      x-roles: [candidat]
+      responses:
+        "204":
+          description: Pièce retirée.
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+  /api/candidatures/{candidatureId}/pieces/{pieceId}/contenu:
+    parameters:
+      - $ref: "#/components/parameters/CandidatureId"
+      - $ref: "#/components/parameters/PieceId"
+    get:
+      operationId: telechargerPiece
+      tags: [Pieces]
+      summary: Télécharger une pièce
+      description: |
+        **Accès : rôles `candidat` et `agent`.** Mêmes règles de visibilité
+        que `GET /api/candidatures/{candidatureId}`.
+      x-roles: [candidat, agent]
+      responses:
+        "200":
+          description: Le contenu du fichier, dans son format d'origine.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+
+  /api/candidatures/{candidatureId}/soumission:
+    parameters:
+      - $ref: "#/components/parameters/CandidatureId"
+    post:
+      operationId: soumettreCandidature
+      tags: [Candidatures]
+      summary: Soumettre une candidature
+      description: |
+        **Accès : rôle `candidat`.** Pas de corps de requête.
+
+        Passe la candidature de `BROUILLON` à `SOUMISE`. Elle n'est alors
+        plus modifiable et devient visible par les agents.
+
+        Erreurs 409 :
+        - `PIECES_MANQUANTES` : au moins une pièce obligatoire n'a pas été
+          fournie (voir `piecesManquantes` dans la candidature) ;
+        - `INSCRIPTIONS_FERMEES` : le concours n'est plus ouvert aux
+          inscriptions ;
+        - `CANDIDATURE_NON_MODIFIABLE` : la candidature n'est pas en
+          `BROUILLON`.
+      x-roles: [candidat]
+      responses:
+        "200":
+          description: Candidature soumise.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidature"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Jeton d'accès obtenu auprès de Keycloak. À envoyer dans l'en-tête
+        `Authorization: Bearer <jeton>`. Les rôles sont dans le jeton.
+
+  parameters:
+    CandidatureId:
+      name: candidatureId
+      in: path
+      required: true
+      description: Identifiant de la candidature.
+      schema:
+        type: string
+        format: uuid
+    PieceId:
+      name: pieceId
+      in: path
+      required: true
+      description: Identifiant de la pièce.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    NonEligible:
+      description: >-
+        Le candidat ne remplit pas une règle d'éligibilité du concours. Le
+        `code` indique la règle (`AGE_HORS_LIMITES`, `DIPLOME_NON_ACCEPTE`,
+        `SERIE_NON_ACCEPTEE`) et `detail` donne un message à afficher.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "./common.yaml#/components/schemas/Erreur"
+          example:
+            title: Candidat non éligible
+            status: 422
+            detail: L'âge doit être compris entre 17 et 25 ans au 31 décembre 2027.
+            instance: /api/candidatures
+            code: AGE_HORS_LIMITES
+            timestamp: "2027-03-02T09:14:25+01:00"
+
+  schemas:
+    StatutCandidature:
+      type: string
+      description: >-
+        `BROUILLON` : en préparation, modifiable. `SOUMISE` : envoyée,
+        non modifiable.
+      enum: [BROUILLON, SOUMISE]
+      example: BROUILLON
+
+    Sexe:
+      type: string
+      enum: [MASCULIN, FEMININ]
+      example: FEMININ
+
+    TypePiece:
+      type: string
+      description: >-
+        Types de pièces. Sont **obligatoires** : `ACTE_NAISSANCE`, `DIPLOME`,
+        `PHOTO_IDENTITE`. Liste à valider avec le métier.
+      enum:
+        - ACTE_NAISSANCE
+        - DIPLOME
+        - PHOTO_IDENTITE
+        - CNI
+        - RELEVE_NOTES
+        - AUTRE
+      example: ACTE_NAISSANCE
+
+    Candidat:
+      type: object
+      description: >-
+        Profil du candidat. L'âge, le diplôme et la série sont **déclarés** :
+        l'agent vérifie les pièces à l'instruction.
+      required: [nom, prenoms, dateNaissance, sexe, telephone, diplome]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          description: Repris du compte Keycloak.
+        nom:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Mballa
+        prenoms:
+          type: string
+          minLength: 1
+          maxLength: 150
+          example: Aïcha Carine
+        dateNaissance:
+          type: string
+          format: date
+          example: "2008-05-14"
+        lieuNaissance:
+          type: string
+          maxLength: 100
+          example: Yaoundé
+        sexe:
+          $ref: "#/components/schemas/Sexe"
+        nationalite:
+          type: string
+          maxLength: 60
+          example: Camerounaise
+        telephone:
+          type: string
+          description: Au format international, sans espace.
+          pattern: '^\+237[26][0-9]{8}$'
+          example: "+237677000000"
+        diplome:
+          $ref: "./concours-service.yaml#/components/schemas/Diplome"
+        serie:
+          type: string
+          description: Série ou spécialité du diplôme, si elle existe.
+          maxLength: 10
+          example: C
+        anneeObtentionDiplome:
+          type: integer
+          minimum: 1980
+          maximum: 2100
+          example: 2026
+        dateCreation:
+          type: string
+          format: date-time
+          readOnly: true
+        dateModification:
+          type: string
+          format: date-time
+          readOnly: true
+      example:
+        id: 4d7a1b09-83c2-4e5f-a610-2f9b8c3d7e41
+        email: aicha.mballa@example.com
+        nom: Mballa
+        prenoms: Aïcha Carine
+        dateNaissance: "2008-05-14"
+        lieuNaissance: Yaoundé
+        sexe: FEMININ
+        nationalite: Camerounaise
+        telephone: "+237677000000"
+        diplome: BACCALAUREAT
+        serie: C
+        anneeObtentionDiplome: 2026
+
+    CandidatResume:
+      type: object
+      description: Identité courte d'un candidat, pour les listes et le détail agent.
+      required: [id, nom, prenoms]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nom:
+          type: string
+        prenoms:
+          type: string
+        dateNaissance:
+          type: string
+          format: date
+        diplome:
+          $ref: "./concours-service.yaml#/components/schemas/Diplome"
+        serie:
+          type: string
+
+    ConcoursReference:
+      type: object
+      description: Rappel du concours visé par une candidature.
+      required: [id, intitule, session, etablissement]
+      properties:
+        id:
+          type: string
+          format: uuid
+        intitule:
+          type: string
+        session:
+          type: string
+        etablissement:
+          $ref: "./concours-service.yaml#/components/schemas/EtablissementResume"
+        fraisInscription:
+          type: integer
+          description: En francs CFA (XAF).
+
+    FiliereReference:
+      type: object
+      description: Rappel de la filière choisie.
+      required: [filiereId]
+      properties:
+        filiereId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: GIN
+        intitule:
+          type: string
+          example: Génie informatique
+
+    Piece:
+      type: object
+      description: >-
+        Une pièce justificative. Limites : 5 Mo, formats PDF, JPEG et PNG
+        (valeurs provisoires).
+      required: [id, type, nomFichier, typeMime, taille, dateAjout]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/TypePiece"
+        nomFichier:
+          type: string
+          example: acte-naissance.pdf
+        typeMime:
+          type: string
+          enum: [application/pdf, image/jpeg, image/png]
+        taille:
+          type: integer
+          description: Taille en octets.
+          example: 482133
+        dateAjout:
+          type: string
+          format: date-time
+
+    CandidatureCreation:
+      type: object
+      required: [concoursId, filiereId]
+      properties:
+        concoursId:
+          type: string
+          format: uuid
+        filiereId:
+          type: string
+          format: uuid
+          description: Une des filières offertes par le concours.
+      example:
+        concoursId: c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+        filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+
+    CandidatureModification:
+      type: object
+      required: [filiereId]
+      properties:
+        filiereId:
+          type: string
+          format: uuid
+          description: Une des filières offertes par le concours.
+
+    Candidature:
+      type: object
+      description: Un dossier de candidature, avec ses pièces.
+      required:
+        - id
+        - numero
+        - statut
+        - candidat
+        - concours
+        - filiere
+        - pieces
+        - piecesManquantes
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero:
+          type: string
+          description: Numéro de dossier lisible, attribué par le serveur.
+          example: CC-2027-000123
+        statut:
+          $ref: "#/components/schemas/StatutCandidature"
+        candidat:
+          $ref: "#/components/schemas/CandidatResume"
+        concours:
+          $ref: "#/components/schemas/ConcoursReference"
+        filiere:
+          $ref: "#/components/schemas/FiliereReference"
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/Piece"
+        piecesManquantes:
+          type: array
+          description: >-
+            Types de pièces obligatoires non encore fournis. Calculé par le
+            serveur, le client ne doit pas le recalculer. Vide quand le dossier
+            est complet.
+          items:
+            $ref: "#/components/schemas/TypePiece"
+        dateCreation:
+          type: string
+          format: date-time
+        dateSoumission:
+          type: string
+          format: date-time
+          description: Présente seulement quand la candidature est `SOUMISE`.
+      example:
+        id: 9e2b7c41-6d08-4f3a-b5a1-3c7d90e8f216
+        numero: CC-2027-000123
+        statut: BROUILLON
+        candidat:
+          id: 4d7a1b09-83c2-4e5f-a610-2f9b8c3d7e41
+          nom: Mballa
+          prenoms: Aïcha Carine
+          dateNaissance: "2008-05-14"
+          diplome: BACCALAUREAT
+          serie: C
+        concours:
+          id: c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
+          intitule: Concours d'entrée en première année du cycle ingénieur
+          session: "2027"
+          etablissement:
+            id: 3f6c9a52-1b7e-4c8a-9d21-5a0e7b8c4d10
+            nom: École Nationale Supérieure Polytechnique de Yaoundé
+            sigle: ENSPY
+          fraisInscription: 25000
+        filiere:
+          filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+          code: GIN
+          intitule: Génie informatique
+        pieces:
+          - id: 2a6f1d83-47b9-4e0c-8c35-b1d94e7a0f62
+            type: ACTE_NAISSANCE
+            nomFichier: acte-naissance.pdf
+            typeMime: application/pdf
+            taille: 482133
+            dateAjout: "2027-03-02T09:20:00+01:00"
+        piecesManquantes: [DIPLOME, PHOTO_IDENTITE]
+        dateCreation: "2027-03-02T09:14:25+01:00"
+
+    CandidatureResume:
+      type: object
+      description: Version courte d'une candidature, pour les listes.
+      required: [id, numero, statut, candidat, concours, filiere]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero:
+          type: string
+        statut:
+          $ref: "#/components/schemas/StatutCandidature"
+        candidat:
+          $ref: "#/components/schemas/CandidatResume"
+        concours:
+          type: object
+          required: [id, intitule]
+          properties:
+            id:
+              type: string
+              format: uuid
+            intitule:
+              type: string
+            session:
+              type: string
+        filiere:
+          $ref: "#/components/schemas/FiliereReference"
+        piecesManquantes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TypePiece"
+        dateSoumission:
+          type: string
+          format: date-time
+
+    PageCandidatures:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/Page"
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "#/components/schemas/CandidatureResume"
