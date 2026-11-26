@@ -180,7 +180,7 @@ flutter run
 | deliberation-service | http://localhost:8084 |
 | resultat-service | http://localhost:8085 |
 | notification-service | http://localhost:8086 |
-| MinIO (API / console) | http://localhost:9000 / http://localhost:9001 |
+| MinIO (API / console) | http://localhost:9000 / http://localhost:9091 |
 | RabbitMQ (console) | http://localhost:15672 |
 | PostgreSQL | localhost:5432 |
 | Redis | localhost:6379 |

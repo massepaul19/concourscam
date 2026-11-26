@@ -14,6 +14,10 @@ public class RoutesConfig {
                         .path("/api/concours/**", "/api/etablissements/**", "/api/filieres/**")
                         .filters(f -> f.addResponseHeader("X-Via", "gateway"))
                         .uri("http://localhost:8081"))
+                .route("candidature", r -> r
+                        .path("/api/candidats/**", "/api/candidatures/**")
+                        .filters(f -> f.addResponseHeader("X-Via", "gateway"))
+                        .uri("http://localhost:8082"))
                 .build();
     }
 }

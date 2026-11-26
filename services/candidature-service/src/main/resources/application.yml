@@ -1,0 +1,46 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: candidature-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/candidature_db
+    username: concours
+    password: concours
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  # Provisoire : Kafka et RabbitMQ désactivés (pas encore utilisés).
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+
+candidature:
+  concours-service-url: http://localhost:8081
+  # Développement seulement : accepte un agent dont le jeton n'a pas de revendication etablissement_id.
+  agent-sans-etablissement-autorise: true
+  minio:
+    endpoint: http://localhost:9000
+    access-key: concourscam
+    secret-key: concourscam
+    bucket: candidatures
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
