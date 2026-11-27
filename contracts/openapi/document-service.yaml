@@ -1,0 +1,172 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - document-service
+  version: 1.0.0
+  description: |
+    Pièces justificatives, photo d'identité normalisée, détection des pièces
+    dupliquées et convocation PDF avec QR code. Itération 6.
+    Conventions communes : voir `contracts/README.md`.
+    Les URL des pièces sont celles qui étaient dans candidature-service : le front ne change rien.
+    La convocation est générée à partir de `candidat.affecte` (publié par centre-service).
+    Valeurs provisoires : le QR code contient le `candidatureId` ; une pièce est jugée dupliquée
+    si son empreinte SHA-256 est la même que celle d'une pièce d'un autre candidat.
+servers:
+  - {url: 'http://localhost:8090', description: Gateway}
+  - {url: 'http://localhost:4010', description: Simulation Prism}
+security:
+  - bearerAuth: []
+tags:
+  - {name: Pièces, description: Pièces justificatives et photo d'identité}
+  - {name: Doublons, description: Détection des pièces dupliquées entre candidats}
+  - {name: Convocation, description: Convocation PDF avec QR code}
+paths:
+  /api/candidatures/{candidatureId}/pieces:
+    parameters:
+      - {$ref: '#/components/parameters/CandidatureId'}
+    get:
+      tags: [Pièces]
+      operationId: listerPieces
+      summary: Lister les pièces d'une candidature
+      description: 'Accès : candidat (sa candidature) et agent.'
+      x-roles: [candidat, agent]
+      responses:
+        '200': {description: Les pièces, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Piece'}}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+    post:
+      tags: [Pièces]
+      operationId: ajouterPiece
+      summary: Ajouter une pièce
+      description: |
+        **Accès : rôle `candidat`.** Envoi en `multipart/form-data`. Formats : PDF, JPEG, PNG. Taille maximale : 5 Mo.
+        Une seule pièce par type, sauf `AUTRE` (5 au maximum) : envoyer un type déjà présent remplace la pièce précédente.
+        Pour `PHOTO_IDENTITE`, la photo est normalisée (recadrage, taille, fond) et c'est la version normalisée qui est conservée.
+
+        Erreurs 400 : `FICHIER_TROP_GROS`, `FORMAT_NON_ACCEPTE`, `TROP_DE_PIECES`, `PHOTO_INUTILISABLE` (visage non détecté ou image trop petite).
+        Erreur 409 `CANDIDATURE_NON_MODIFIABLE` si la candidature n'est plus en `BROUILLON`.
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [type, fichier]
+              properties:
+                type: {$ref: '#/components/schemas/TypePiece'}
+                fichier: {type: string, format: binary}
+      responses:
+        '201':
+          description: Pièce ajoutée.
+          headers:
+            Location:
+              description: Adresse de la pièce créée.
+              schema: {type: string}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Piece'}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/candidatures/{candidatureId}/pieces/{pieceId}:
+    parameters:
+      - {$ref: '#/components/parameters/CandidatureId'}
+      - {$ref: '#/components/parameters/PieceId'}
+    delete:
+      tags: [Pièces]
+      operationId: retirerPiece
+      summary: Retirer une pièce
+      description: '**Accès : rôle `candidat`.** Erreur 409 `CANDIDATURE_NON_MODIFIABLE` si la candidature n''est plus en `BROUILLON`.'
+      x-roles: [candidat]
+      responses:
+        '204': {description: Pièce retirée}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/candidatures/{candidatureId}/pieces/{pieceId}/contenu:
+    parameters:
+      - {$ref: '#/components/parameters/CandidatureId'}
+      - {$ref: '#/components/parameters/PieceId'}
+    get:
+      tags: [Pièces]
+      operationId: telechargerPiece
+      summary: Télécharger une pièce
+      description: '**Accès : rôles `candidat` et `agent`.** Pour la photo d''identité, c''est la version normalisée.'
+      x-roles: [candidat, agent]
+      responses:
+        '200':
+          description: Le contenu du fichier.
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+  /api/documents/concours/{concoursId}/doublons:
+    parameters:
+      - {name: concoursId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Doublons]
+      operationId: listerDoublons
+      summary: Lister les pièces suspectées d'être dupliquées
+      description: 'Accès : agent. Une ligne par paire de candidatures ayant une pièce identique. Le rejet éventuel reste une décision de l''agent.'
+      x-roles: [agent]
+      responses:
+        '200': {description: Les doublons suspectés, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Doublon'}}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+  /api/candidatures/{candidatureId}/convocation:
+    parameters:
+      - {$ref: '#/components/parameters/CandidatureId'}
+    get:
+      tags: [Convocation]
+      operationId: telechargerConvocation
+      summary: Télécharger la convocation PDF
+      description: |
+        **Accès : rôles `candidat` (sa candidature) et `agent`.** Le PDF contient le nom, le numéro, le centre, la salle,
+        le numéro de place, la date de l'épreuve et un QR code.
+        404 `CONVOCATION_INDISPONIBLE` tant que le candidat n'est pas affecté à une salle.
+      x-roles: [candidat, agent]
+      responses:
+        '200': {description: La convocation, content: {application/pdf: {schema: {type: string, format: binary}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    CandidatureId: {name: candidatureId, in: path, required: true, description: Identifiant de la candidature., schema: {type: string, format: uuid}}
+    PieceId: {name: pieceId, in: path, required: true, description: Identifiant de la pièce., schema: {type: string, format: uuid}}
+  schemas:
+    TypePiece:
+      type: string
+      description: 'Types de pièces. Obligatoires : `ACTE_NAISSANCE`, `DIPLOME`, `PHOTO_IDENTITE`. Liste à valider avec le métier.'
+      enum: [ACTE_NAISSANCE, DIPLOME, PHOTO_IDENTITE, CNI, RELEVE_NOTES, AUTRE]
+      example: ACTE_NAISSANCE
+    Piece:
+      type: object
+      description: 'Une pièce justificative. Limites : 5 Mo, formats PDF, JPEG et PNG (valeurs provisoires).'
+      required: [id, type, nomFichier, typeMime, taille, dateAjout]
+      properties:
+        id: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/TypePiece'}
+        nomFichier: {type: string, example: acte-naissance.pdf}
+        typeMime: {type: string, enum: [application/pdf, image/jpeg, image/png]}
+        taille: {type: integer, description: Taille en octets., example: 482133}
+        dateAjout: {type: string, format: date-time}
+        normalisee: {type: boolean, description: Vrai pour une photo d'identité normalisée.}
+    Doublon:
+      type: object
+      required: [pieceId, candidatureId, numero, autreCandidatureId, autreNumero, type]
+      properties:
+        pieceId: {type: string, format: uuid}
+        candidatureId: {type: string, format: uuid}
+        numero: {type: string, example: CC-2027-000001}
+        autreCandidatureId: {type: string, format: uuid}
+        autreNumero: {type: string, example: CC-2027-000042}
+        type: {$ref: '#/components/schemas/TypePiece'}
