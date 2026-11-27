@@ -1,0 +1,29 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: deliberation-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/deliberation_db
+    username: concours
+    password: concours
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  # TODO 13 : ajouter ici spring.kafka.bootstrap-servers (localhost:9092)
+  # et le groupe de consommateurs.
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
