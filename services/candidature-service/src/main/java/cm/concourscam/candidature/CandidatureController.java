@@ -25,14 +25,17 @@ class CandidatureController {
     private final ClientConcours concours;
     private final ClientCentre centres;
     private final ClientEtatCivil etatCivil;
+    private final PublicateurKafka kafka;
 
     CandidatureController(Depot depot, Acces acces, ClientConcours concours, ClientCentre centres,
-                           ClientEtatCivil etatCivil) {
+                           ClientEtatCivil etatCivil,
+                           PublicateurKafka kafka) {
         this.depot = depot;
         this.acces = acces;
         this.concours = concours;
         this.centres = centres;
         this.etatCivil = etatCivil;
+        this.kafka = kafka;
     }
 
     @PostMapping
@@ -153,7 +156,10 @@ class CandidatureController {
         if (!depart.contains(c.statut()) || depot.decider(id, "VALIDEE", null, depart) == 0) {
             throw ApiException.conflit("STATUT_INVALIDE", "Ce dossier ne peut pas être validé (statut " + c.statut() + ").");
         }
-        // TODO #36 : publier dossier.valide (Kafka) quand Kafka sera activé.
+        Depot.DonneesEvenement ev = depot.donneesEvenement(id);
+        kafka.publier("dossier.valide", id.toString(), PublicateurKafka.donnees(
+                "candidatureId", id, "numero", c.numero(), "candidatId", ev.candidatId(),
+                "concoursId", ev.concoursId(), "centreId", ev.centreId()));
         return new Dto.DecisionDossier(id, c.numero(), "VALIDEE", depot.dateDecision(id), null);
     }
 
@@ -168,7 +174,10 @@ class CandidatureController {
         if (!depart.contains(c.statut()) || depot.decider(id, "REJETEE", motif, depart) == 0) {
             throw ApiException.conflit("STATUT_INVALIDE", "Ce dossier ne peut pas être rejeté (statut " + c.statut() + ").");
         }
-        // TODO #36 : publier dossier.rejete (Kafka), sans le motif.
+        Depot.DonneesEvenement ev = depot.donneesEvenement(id);
+        kafka.publier("dossier.rejete", id.toString(), PublicateurKafka.donnees(
+                "candidatureId", id, "numero", c.numero(), "candidatId", ev.candidatId(),
+                "concoursId", ev.concoursId()));
         return new Dto.DecisionDossier(id, c.numero(), "REJETEE", depot.dateDecision(id), motif);
     }
 

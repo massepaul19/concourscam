@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +42,9 @@ public class RepartitionController {
 
     private final JdbcClient jdbc;
 
-    RepartitionController(JdbcClient jdbc) { this.jdbc = jdbc; }
+    private final PublicateurKafka kafka;
+
+    RepartitionController(JdbcClient jdbc, PublicateurKafka kafka) { this.jdbc = jdbc; this.kafka = kafka; }
 
     private static ResponseStatusException pasFait() {
         return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
@@ -107,9 +111,30 @@ public class RepartitionController {
                     .param("candidature", p.valide().candidatureId()).param("numero", p.valide().numero())
                     .param("salle", p.salleId()).param("place", p.place()).param("date", corps.dateEpreuve())
                     .update();
-            // TODO 8 : publier candidat.affecte (Kafka) pour ce placement, quand Kafka sera activé.
         }
+        // Publication après la validation de la transaction : jamais d'événement pour une répartition annulée.
+        List<Placement> publies = List.copyOf(plan);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { publierAffectations(concoursId, publies); }
+        });
         return new Resume(plan.size(), deja);
+    }
+
+    private void publierAffectations(UUID concoursId, List<Placement> places) {
+        for (Placement p : places) {
+            try {
+                Affectation a = jdbc.sql(SELECT_AFFECTATION + " WHERE a.candidature_id = :c")
+                        .param("c", p.valide().candidatureId()).query(Affectation.class).single();
+                kafka.publier("candidat.affecte", a.candidatureId().toString(), PublicateurKafka.donnees(
+                        "candidatureId", a.candidatureId(), "numero", a.numero(),
+                        "candidatId", p.valide().candidatId(), "concoursId", concoursId,
+                        "centre", a.centre(), "salle", a.salle(),
+                        "numeroPlace", a.numeroPlace(), "dateEpreuve", a.dateEpreuve()));
+            } catch (RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger(RepartitionController.class)
+                        .warn("candidat.affecte non publié pour {} : {}", p.valide().candidatureId(), e.toString());
+            }
+        }
     }
 
     /** TODO 9 (moyen) : lister les affectations d'un concours, paginé (rôle agent). Paramètres page et taille. */

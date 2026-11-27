@@ -202,6 +202,13 @@ class Depot {
                 .param("id", id).param("depart", depart).update();
     }
 
+    record DonneesEvenement(UUID candidatId, UUID concoursId, UUID centreId) {}
+
+    DonneesEvenement donneesEvenement(UUID id) {
+        return jdbc.sql("SELECT candidat_id, concours_id, centre_id FROM candidature WHERE id = :id")
+                .param("id", id).query(DonneesEvenement.class).single();
+    }
+
     java.time.OffsetDateTime dateDecision(UUID id) {
         return jdbc.sql("SELECT date_decision FROM candidature WHERE id = :id")
                 .param("id", id).query(java.time.OffsetDateTime.class).single();
