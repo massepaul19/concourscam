@@ -22,11 +22,11 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 | Service | Contrat | État |
 |---|---|---|
 | `concours-service` | `openapi/concours-service.yaml` | Écrit (itération 1) : catalogue (établissements, filières, concours). Lecture et écriture implémentées. Centres et salles à venir |
-| `candidature-service` | `openapi/candidature-service.yaml` | Écrit et validé (itération 2) : profil, candidatures, pièces, soumission, vue agent. 27 tests, voir `docs/rapport-candidature-service.md` |
-| `paiement-service` | `openapi/paiement-service.yaml` | À écrire (itération 3) |
-| `deliberation-service` | `openapi/deliberation-service.yaml` | À écrire (itération 5) |
-| `resultat-service` | `openapi/resultat-service.yaml` | À écrire (itération 6) |
-| `notification-service` | `openapi/notification-service.yaml` | À écrire (itération 7) |
+| `candidature-service` | `openapi/candidature-service.yaml` | Écrit et validé (itération 2) : profil, candidatures, pièces, soumission, vue agent. 27 tests, voir `docs/rapport-candidature-service.md`. Contrat 1.1 écrit (statuts payée, validée, rejetée ; validation et rejet par l'agent), code à faire |
+| `paiement-service` | `openapi/paiement-service.yaml` | Écrit (itération 3) : paiement Mobile Money, webhook, vérification. Squelette et fiche de travail dans `services/paiement-service/` |
+| `deliberation-service` | `openapi/deliberation-service.yaml` | Écrit (itération 5) : épreuves, copies anonymes, double correction, arbitrage, classement, clôture |
+| `resultat-service` | `openapi/resultat-service.yaml` | Écrit (itération 6) : consultation publique, publication, listes officielles |
+| `notification-service` | `openapi/notification-service.yaml` | Écrit (itérations 4 et 7) : historique des messages, envoi en lot. Squelette et fiche de travail dans `services/notification-service/` |
 
 ### Routes de `concours-service` : ce qui répond déjà
 

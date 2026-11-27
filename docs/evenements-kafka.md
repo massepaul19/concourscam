@@ -44,7 +44,7 @@ Le contenu de `data` est décrit pour chaque événement dans `contracts/events/
 1. **Nom du sujet Kafka = nom de l'événement** (par exemple `paiement.confirme`).
 2. **Clé du message = identifiant du dossier** (`candidatureId`), pour que les événements d'un même candidat arrivent dans l'ordre.
 3. **Un événement peut arriver deux fois.** Celui qui écoute doit pouvoir le traiter sans effet en double, en gardant les `eventId` déjà traités.
-4. **Pas de données sensibles.** Un événement ne transporte que des identifiants et le strict nécessaire, jamais les notes d'un candidat ni ses pièces.
+4. **Pas de données sensibles.** Un événement ne transporte que des identifiants et le strict nécessaire, jamais les notes d'un candidat ni ses pièces. Seule exception : `candidature.soumise` transporte le téléphone et l'e-mail du candidat, pour que `notification-service` puisse lui écrire. Ces deux champs ne sont jamais écrits dans les logs, ni repris dans un autre événement.
 5. **Contrat d'abord.** Un nouvel événement ou un nouveau champ commence par une modification dans `contracts/events/`.
 6. **Un événement publié n'est jamais modifié.** On ajoute un champ facultatif, ou on crée une nouvelle `version`.
 

@@ -1,0 +1,270 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - resultat-service
+  version: 1.0.0
+  description: |
+    Publication et consultation des résultats d'un concours. C'est le service
+    soumis au pic de consultation (objectif : 5 000 consultations par minute),
+    donc la lecture passe d'abord par un cache Redis.
+
+    **Périmètre de cette version** : l'itération 6.
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`. Toutes les routes commencent par
+    `/api/resultats`.
+
+    **Principe** : quand deliberation-service clôture un concours, il publie
+    `deliberation.cloturee`. resultat-service charge alors les résultats
+    définitifs (appel à `GET /api/deliberations/concours/{id}/resultats-definitifs`),
+    les met en cache, et le concours passe à `PRET`. Les résultats ne sont
+    visibles du public qu'après la publication par un agent
+    (`POST .../publication`), qui publie `resultats.publies`.
+
+    **Cycle de publication** : `NON_DISPONIBLE`, `PRET` (chargé, pas encore
+    public), `PUBLIE`.
+
+    **Confidentialité** : la consultation publique ne renvoie jamais de nom ni
+    de téléphone. Avant la publication, ou pour un numéro inconnu, la réponse
+    est la même `404 RESULTAT_INTROUVABLE`, pour ne rien révéler. La route est
+    limitée en débit (`429`).
+
+    **Événements** : écoute `deliberation.cloturee`, publie `resultats.publies`
+    (voir `contracts/events/`).
+
+    **Valeurs provisoires** : informations visibles dans la consultation
+    publique (décision, filière, rang, moyenne), contenu des listes officielles
+    (numéro de candidature seulement, sans les noms, que ce service ne connaît
+    pas) et limite de débit sont à valider avec le métier.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+security:
+  - bearerAuth: []
+tags:
+  - name: Consultation
+    description: Lecture publique, la plus sollicitée
+  - name: Publication
+    description: Réservé aux agents
+  - name: Listes officielles
+paths:
+  /api/resultats/concours/{concoursId}/candidats/{numero}:
+    get:
+      tags: [Consultation]
+      operationId: consulterResultat
+      summary: Consulter un résultat par numéro de candidature
+      description: |
+        **Accès : public** (pas de jeton). Renvoie `404 RESULTAT_INTROUVABLE`
+        si le concours n'est pas `PUBLIE` ou si le numéro n'existe pas. Réponse
+        servie par le cache Redis ; l'en-tête `Cache-Control: public,
+        max-age=60` permet aussi de la mettre en cache devant le service.
+      x-roles: []
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+        - name: numero
+          in: path
+          required: true
+          schema:
+            type: string
+            example: CC-2027-000001
+      responses:
+        '200':
+          description: Le résultat du candidat.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=60
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultatCandidat'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '429':
+          $ref: './common.yaml#/components/responses/TropDeRequetes'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/resultats/concours/{concoursId}:
+    get:
+      tags: [Publication]
+      operationId: lireStatutPublication
+      summary: État de la publication
+      description: '**Accès : agent.** `NON_DISPONIBLE` tant que la délibération n''est pas clôturée.'
+      x-roles: [agent]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: L'état courant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publication'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/resultats/concours/{concoursId}/publication:
+    post:
+      tags: [Publication]
+      operationId: publierResultats
+      summary: Publier les résultats
+      description: |
+        **Accès : agent.** Rend les résultats visibles du public et publie
+        `resultats.publies` (une seule fois). Erreurs :
+        `409 RESULTATS_NON_PRETS` (statut autre que `PRET`),
+        `409 DEJA_PUBLIES`.
+      x-roles: [agent]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: Résultats publiés.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publication'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/resultats/concours/{concoursId}/liste-officielle:
+    get:
+      tags: [Listes officielles]
+      operationId: listeOfficiellePdf
+      summary: Liste officielle (PDF)
+      description: |
+        **Accès : public**, après la publication seulement
+        (`404 RESULTAT_INTROUVABLE` avant). PDF des admis et de la liste
+        d'attente, par filière : rang, numéro de candidature, moyenne.
+      x-roles: []
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+        - name: filiereId
+          in: query
+          description: Limite la liste à une filière.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Le fichier PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '429':
+          $ref: './common.yaml#/components/responses/TropDeRequetes'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/resultats/concours/{concoursId}/export:
+    get:
+      tags: [Listes officielles]
+      operationId: exportExcel
+      summary: Export Excel des résultats
+      description: |
+        **Accès : agent.** Toutes les lignes (admis, liste d'attente, refusés),
+        disponible dès que le concours est `PRET`.
+      x-roles: [agent]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: Le fichier Excel (.xlsx).
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès obtenu auprès de Keycloak. Absent des routes publiques.
+  parameters:
+    ConcoursId:
+      name: concoursId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Decision:
+      type: string
+      enum: [ADMIS, LISTE_ATTENTE, REFUSE]
+    ResultatCandidat:
+      type: object
+      required: [numeroCandidature, concoursId, decision, filiereId, rang, moyenne]
+      properties:
+        numeroCandidature:
+          type: string
+          example: CC-2027-000001
+        concoursId:
+          type: string
+          format: uuid
+        decision:
+          $ref: '#/components/schemas/Decision'
+        filiereId:
+          type: string
+          format: uuid
+        rang:
+          type: integer
+          minimum: 1
+          description: Rang dans la filière.
+        moyenne:
+          type: number
+          example: 14.37
+        rangListeAttente:
+          type: integer
+          minimum: 1
+          description: Présent seulement pour `LISTE_ATTENTE`.
+    StatutPublication:
+      type: string
+      enum: [NON_DISPONIBLE, PRET, PUBLIE]
+    Publication:
+      type: object
+      required: [concoursId, statut]
+      properties:
+        concoursId:
+          type: string
+          format: uuid
+        statut:
+          $ref: '#/components/schemas/StatutPublication'
+        nombreResultats:
+          type: integer
+          minimum: 0
+          description: Nombre de lignes chargées. Absent si `NON_DISPONIBLE`.
+        publieLe:
+          type: string
+          format: date-time
+          description: Présent seulement si `PUBLIE`.

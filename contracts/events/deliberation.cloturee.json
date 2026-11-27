@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "deliberation.cloturee",
+  "title": "deliberation.cloturee",
+  "description": "La délibération d'un concours est clôturée : les résultats sont définitifs. Sujet Kafka : deliberation.cloturee. Clé du message : concoursId. L'événement ne contient aucun résultat individuel : resultat-service les récupère par la route `GET /api/deliberations/concours/{concoursId}/resultats-definitifs`. Publié une seule fois par concours.",
+  "x-publiePar": "deliberation-service",
+  "x-ecoutePar": {
+    "resultat-service": "Charge les résultats définitifs et prépare la publication."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "deliberation.cloturee" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["concoursId", "clotureeLe", "nombreAdmis", "nombreListeAttente", "nombreRefuses"],
+      "additionalProperties": false,
+      "properties": {
+        "concoursId": { "type": "string", "format": "uuid" },
+        "clotureeLe": { "type": "string", "format": "date-time" },
+        "nombreAdmis": { "type": "integer", "minimum": 0 },
+        "nombreListeAttente": { "type": "integer", "minimum": 0 },
+        "nombreRefuses": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "e4d3c2b1-a098-4f7e-9d6c-5b4a39281706",
+      "type": "deliberation.cloturee",
+      "version": 1,
+      "occurredAt": "2027-06-28T17:30:00+01:00",
+      "data": {
+        "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
+        "clotureeLe": "2027-06-28T17:30:00+01:00",
+        "nombreAdmis": 120,
+        "nombreListeAttente": 30,
+        "nombreRefuses": 850
+      }
+    }
+  ]
+}

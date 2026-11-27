@@ -1,0 +1,768 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - deliberation-service
+  version: 1.0.0
+  description: |
+    Anonymat des copies, saisie des notes par deux correcteurs, moyennes
+    pondérées, classement par filière et clôture de la délibération.
+
+    **Périmètre de cette version** : l'itération 5.
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`. Toutes les routes de ce service
+    commencent par `/api/deliberations` (la gateway envoie `/api/concours/**`
+    à concours-service).
+
+    **Anonymat** : à la remise d'une copie, le service lui donne un numéro de
+    copie, distinct du numéro de candidature. Les correcteurs ne voient
+    **jamais** le numéro de candidature : ni dans les réponses, ni dans les
+    erreurs. Le lien entre les deux n'est visible que dans le classement, donc
+    pour l'agent et le président du jury.
+
+    **Double correction** : chaque copie est corrigée par deux correcteurs
+    différents. Si l'écart entre les deux notes dépasse 3 points, la copie
+    passe en `ARBITRAGE_REQUIS` et le président du jury fixe la note finale.
+    Sinon la note finale est la moyenne des deux notes.
+
+    **Cycle d'une copie** : `A_CORRIGER`, `CORRECTION_1` (une note), puis
+    `CORRIGEE` (deux notes, écart acceptable) ou `ARBITRAGE_REQUIS`, puis
+    `ARBITREE`.
+
+    **Cycle d'une délibération** : `OUVERTE`, `CALCULEE` (moyennes et
+    classement établis), `CLOTUREE` (définitive, plus aucune modification).
+
+    **Événements** : publie `deliberation.cloturee` (voir
+    `contracts/events/deliberation.cloturee.json`), une seule fois par
+    concours.
+
+    **Valeurs provisoires** : note sur 20 par pas de 0,25, moyenne arrondie à
+    2 décimales, départage des ex æquo (par la note de la plus forte
+    pondération, puis par la date de naissance) et règle des listes d'attente
+    sont à valider avec le métier.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+security:
+  - bearerAuth: []
+tags:
+  - name: Épreuves
+  - name: Copies et corrections
+  - name: Arbitrage
+  - name: Classement
+  - name: Délibération
+paths:
+  /api/deliberations/concours/{concoursId}/epreuves:
+    parameters:
+      - $ref: '#/components/parameters/ConcoursId'
+    get:
+      tags: [Épreuves]
+      operationId: listerEpreuves
+      summary: Lister les épreuves d'un concours
+      description: '**Accès : agent, président du jury.**'
+      x-roles: [agent, president_jury]
+      responses:
+        '200':
+          description: Les épreuves, sans pagination (il y en a peu).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Epreuve'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+    post:
+      tags: [Épreuves]
+      operationId: creerEpreuve
+      summary: Créer une épreuve
+      description: |
+        **Accès : agent.** Impossible une fois la délibération `CLOTUREE`
+        (`409 DELIBERATION_CLOTUREE`).
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EpreuveRequete'
+      responses:
+        '201':
+          description: Épreuve créée.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Epreuve'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/epreuves/{epreuveId}/copies:
+    post:
+      tags: [Copies et corrections]
+      operationId: enregistrerCopie
+      summary: Enregistrer une copie remise
+      description: |
+        **Accès : surveillant, agent.** Enregistre la copie d'un candidat et
+        lui attribue un numéro de copie anonyme. Le numéro de candidature n'est
+        jamais renvoyé. Une copie par candidat et par épreuve
+        (`409 COPIE_DEJA_ENREGISTREE`).
+      x-roles: [surveillant, agent]
+      parameters:
+        - $ref: '#/components/parameters/EpreuveId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopieRequete'
+      responses:
+        '201':
+          description: Copie enregistrée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Copie'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/epreuves/{epreuveId}/copies-a-corriger:
+    get:
+      tags: [Copies et corrections]
+      operationId: copiesACorriger
+      summary: Mes copies à corriger
+      description: |
+        **Accès : correcteur.** Les copies de l'épreuve que ce correcteur n'a
+        pas encore corrigées, et qui ont moins de deux corrections. Seuls le
+        numéro de copie et l'identifiant sont renvoyés.
+      x-roles: [correcteur]
+      parameters:
+        - $ref: '#/components/parameters/EpreuveId'
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+      responses:
+        '200':
+          description: Liste paginée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageCopiesACorriger'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/copies/{copieId}/correction:
+    put:
+      tags: [Copies et corrections]
+      operationId: corrigerCopie
+      summary: Saisir ma note pour une copie
+      description: |
+        **Accès : correcteur.** Enregistre la note du correcteur connecté.
+        Erreurs : `409 MEME_CORRECTEUR` (il a déjà corrigé cette copie),
+        `409 COPIE_DEJA_CORRIGEE` (deux corrections existent déjà),
+        `409 DELIBERATION_CLOTUREE`. Quand la deuxième note arrive, le statut
+        de la copie devient `CORRIGEE` ou `ARBITRAGE_REQUIS`.
+      x-roles: [correcteur]
+      parameters:
+        - $ref: '#/components/parameters/CopieId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionRequete'
+      responses:
+        '200':
+          description: Note enregistrée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionResultat'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/epreuves/{epreuveId}/ecarts:
+    get:
+      tags: [Arbitrage]
+      operationId: listerEcarts
+      summary: Copies dont l'écart dépasse 3 points
+      description: |
+        **Accès : président du jury, agent.** Copies en `ARBITRAGE_REQUIS` :
+        les deux notes et l'écart. Le numéro de candidature n'est pas renvoyé.
+      x-roles: [president_jury, agent]
+      parameters:
+        - $ref: '#/components/parameters/EpreuveId'
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+      responses:
+        '200':
+          description: Liste paginée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageEcarts'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/copies/{copieId}/arbitrage:
+    put:
+      tags: [Arbitrage]
+      operationId: arbitrerCopie
+      summary: Fixer la note finale d'une copie en écart
+      description: |
+        **Accès : président du jury.** Seulement pour une copie en
+        `ARBITRAGE_REQUIS` (`409 ARBITRAGE_NON_REQUIS` sinon). La copie passe
+        à `ARBITREE`. Le motif est conservé pour la traçabilité.
+      x-roles: [president_jury]
+      parameters:
+        - $ref: '#/components/parameters/CopieId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArbitrageRequete'
+      responses:
+        '200':
+          description: Note finale enregistrée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionResultat'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}/quotas:
+    parameters:
+      - $ref: '#/components/parameters/ConcoursId'
+    get:
+      tags: [Classement]
+      operationId: lireQuotas
+      summary: Quotas par filière
+      description: '**Accès : agent, président du jury.**'
+      x-roles: [agent, president_jury]
+      responses:
+        '200':
+          description: Un quota par filière du concours.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Quota'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+    put:
+      tags: [Classement]
+      operationId: fixerQuotas
+      summary: Fixer les quotas par filière
+      description: |
+        **Accès : agent.** Remplace tous les quotas du concours. Impossible une
+        fois la délibération `CLOTUREE` (`409 DELIBERATION_CLOTUREE`).
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/Quota'
+      responses:
+        '200':
+          description: Quotas enregistrés.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Quota'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}/calcul:
+    post:
+      tags: [Délibération]
+      operationId: calculer
+      summary: Calculer les moyennes et le classement
+      description: |
+        **Accès : président du jury.** Calcule la moyenne pondérée de chaque
+        candidat, le classement par filière, et répartit en `ADMIS`,
+        `LISTE_ATTENTE` et `REFUSE` selon les quotas. Peut être relancé tant que
+        la délibération n'est pas `CLOTUREE`. Erreurs :
+        `409 CORRECTIONS_INCOMPLETES`, `409 ARBITRAGES_EN_ATTENTE`,
+        `409 QUOTAS_MANQUANTS`, `409 DELIBERATION_CLOTUREE`.
+      x-roles: [president_jury]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: Calcul effectué.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumeCalcul'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}/classement:
+    get:
+      tags: [Classement]
+      operationId: lireClassement
+      summary: Lire le classement
+      description: |
+        **Accès : président du jury, agent.** Disponible dès que la
+        délibération est `CALCULEE` (`409 CALCUL_NON_FAIT` avant).
+      x-roles: [president_jury, agent]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+        - name: filiereId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: decision
+          in: query
+          schema:
+            $ref: '#/components/schemas/Decision'
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+      responses:
+        '200':
+          description: Liste paginée, triée par filière puis par rang.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageClassement'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}/cloture:
+    post:
+      tags: [Délibération]
+      operationId: cloturer
+      summary: Clôturer la délibération
+      description: |
+        **Accès : président du jury.** Rend les résultats définitifs et publie
+        l'événement `deliberation.cloturee` (une seule fois). Erreurs :
+        `409 CALCUL_NON_FAIT`, `409 DELIBERATION_CLOTUREE`.
+      x-roles: [president_jury]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: Délibération clôturée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deliberation'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}:
+    get:
+      tags: [Délibération]
+      operationId: lireDeliberation
+      summary: État de la délibération
+      description: '**Accès : agent, président du jury.**'
+      x-roles: [agent, president_jury]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+      responses:
+        '200':
+          description: L'état courant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deliberation'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/deliberations/concours/{concoursId}/resultats-definitifs:
+    get:
+      tags: [Délibération]
+      operationId: resultatsDefinitifs
+      summary: Résultats définitifs (appel de service à service)
+      description: |
+        **Accès : rôle `service`** (compte technique de resultat-service, à
+        créer dans Keycloak). Mêmes lignes que le classement, mais seulement
+        quand la délibération est `CLOTUREE` (`409 DELIBERATION_NON_CLOTUREE`
+        sinon). Les agents et le président utilisent `/classement`.
+      x-roles: [service]
+      parameters:
+        - $ref: '#/components/parameters/ConcoursId'
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+      responses:
+        '200':
+          description: Liste paginée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageClassement'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflit'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès obtenu auprès de Keycloak.
+  parameters:
+    ConcoursId:
+      name: concoursId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EpreuveId:
+      name: epreuveId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CopieId:
+      name: copieId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Note:
+      type: number
+      minimum: 0
+      maximum: 20
+      multipleOf: 0.25
+      example: 13.5
+    EpreuveRequete:
+      type: object
+      required: [intitule, coefficient, dateEpreuve]
+      additionalProperties: false
+      properties:
+        intitule:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Mathématiques
+        coefficient:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 20
+          example: 3
+        dateEpreuve:
+          type: string
+          format: date-time
+    Epreuve:
+      allOf:
+        - $ref: '#/components/schemas/EpreuveRequete'
+        - type: object
+          required: [id, concoursId]
+          properties:
+            id:
+              type: string
+              format: uuid
+            concoursId:
+              type: string
+              format: uuid
+    CopieRequete:
+      type: object
+      required: [numeroCandidature]
+      additionalProperties: false
+      properties:
+        numeroCandidature:
+          type: string
+          example: CC-2027-000001
+    StatutCopie:
+      type: string
+      enum: [A_CORRIGER, CORRECTION_1, CORRIGEE, ARBITRAGE_REQUIS, ARBITREE]
+    Copie:
+      type: object
+      required: [id, epreuveId, numeroCopie, statut]
+      properties:
+        id:
+          type: string
+          format: uuid
+        epreuveId:
+          type: string
+          format: uuid
+        numeroCopie:
+          type: string
+          description: Numéro anonyme, sans lien lisible avec le candidat.
+          example: A-0457
+        statut:
+          $ref: '#/components/schemas/StatutCopie'
+    CopieACorriger:
+      type: object
+      required: [id, numeroCopie]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numeroCopie:
+          type: string
+          example: A-0457
+    PageCopiesACorriger:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/Page'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/CopieACorriger'
+    CorrectionRequete:
+      type: object
+      required: [note]
+      additionalProperties: false
+      properties:
+        note:
+          $ref: '#/components/schemas/Note'
+    CorrectionResultat:
+      type: object
+      required: [copieId, numeroCopie, statut]
+      properties:
+        copieId:
+          type: string
+          format: uuid
+        numeroCopie:
+          type: string
+        statut:
+          $ref: '#/components/schemas/StatutCopie'
+        noteFinale:
+          type: number
+          description: Présente seulement pour `CORRIGEE` et `ARBITREE`, et jamais renvoyée à un correcteur.
+    Ecart:
+      type: object
+      required: [copieId, numeroCopie, note1, note2, ecart]
+      properties:
+        copieId:
+          type: string
+          format: uuid
+        numeroCopie:
+          type: string
+        note1:
+          $ref: '#/components/schemas/Note'
+        note2:
+          $ref: '#/components/schemas/Note'
+        ecart:
+          type: number
+          example: 4.5
+    PageEcarts:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/Page'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/Ecart'
+    ArbitrageRequete:
+      type: object
+      required: [note, motif]
+      additionalProperties: false
+      properties:
+        note:
+          $ref: '#/components/schemas/Note'
+        motif:
+          type: string
+          minLength: 5
+          maxLength: 500
+    Quota:
+      type: object
+      required: [filiereId, places]
+      additionalProperties: false
+      properties:
+        filiereId:
+          type: string
+          format: uuid
+        places:
+          type: integer
+          minimum: 0
+          example: 40
+    StatutDeliberation:
+      type: string
+      enum: [OUVERTE, CALCULEE, CLOTUREE]
+    Deliberation:
+      type: object
+      required: [concoursId, statut]
+      properties:
+        concoursId:
+          type: string
+          format: uuid
+        statut:
+          $ref: '#/components/schemas/StatutDeliberation'
+        calculeLe:
+          type: string
+          format: date-time
+        clotureeLe:
+          type: string
+          format: date-time
+    ResumeCalcul:
+      type: object
+      required: [concoursId, nombreCandidats, nombreAdmis, nombreListeAttente, nombreRefuses, calculeLe]
+      properties:
+        concoursId:
+          type: string
+          format: uuid
+        nombreCandidats:
+          type: integer
+        nombreAdmis:
+          type: integer
+        nombreListeAttente:
+          type: integer
+        nombreRefuses:
+          type: integer
+        calculeLe:
+          type: string
+          format: date-time
+    Decision:
+      type: string
+      enum: [ADMIS, LISTE_ATTENTE, REFUSE]
+    LigneClassement:
+      type: object
+      required: [rang, numeroCandidature, filiereId, moyenne, decision]
+      properties:
+        rang:
+          type: integer
+          minimum: 1
+          description: Rang dans la filière.
+        numeroCandidature:
+          type: string
+          example: CC-2027-000001
+        filiereId:
+          type: string
+          format: uuid
+        moyenne:
+          type: number
+          description: Moyenne pondérée sur 20, arrondie à 2 décimales.
+          example: 14.37
+        decision:
+          $ref: '#/components/schemas/Decision'
+        rangListeAttente:
+          type: integer
+          minimum: 1
+          description: Présent seulement pour `LISTE_ATTENTE`.
+    PageClassement:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/Page'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/LigneClassement'

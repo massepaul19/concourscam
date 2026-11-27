@@ -225,9 +225,9 @@ components:
       allOf:
         - $ref: './common.yaml#/components/schemas/Page'
         - type: object
-          required: [contenu]
+          required: [content]
           properties:
-            contenu:
+            content:
               type: array
               items:
                 $ref: '#/components/schemas/Notification'
