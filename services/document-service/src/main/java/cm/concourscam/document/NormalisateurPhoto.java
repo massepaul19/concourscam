@@ -46,8 +46,8 @@ final class NormalisateurPhoto {
         return flux.toByteArray();
     }
 
-    /** PROVISOIRE : toujours vrai. À remplacer par OpenCV (haarcascade) quand le modèle sera disponible. */
+    /** Détection OpenCV (modèle Haar), voir DetecteurVisage. */
     static boolean contientVisage(BufferedImage image) {
-        return true;
+        return DetecteurVisage.contientVisage(image);
     }
 }
