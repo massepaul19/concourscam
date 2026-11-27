@@ -19,7 +19,7 @@ done
 K="docker exec keycloak-dev /opt/keycloak/bin/kcadm.sh"
 $K config credentials --server http://localhost:8080 --realm master \
   --user "$KEYCLOAK_ADMIN" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
-for compte in "candidat1:candidat" "agent1:agent"; do
+for compte in "candidat1:candidat" "agent1:agent" "surveillant1:surveillant"; do
   u="${compte%%:*}"; r="${compte##*:}"
   $K create users -r concourscam -s username="$u" -s enabled=true -s email="$u@example.test" \
     -s emailVerified=true -s firstName="$u" -s lastName=Test >/dev/null

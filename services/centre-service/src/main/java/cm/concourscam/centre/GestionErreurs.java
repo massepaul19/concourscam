@@ -37,6 +37,12 @@ public class GestionErreurs {
 
     /** Fichier plus gros que la limite de Spring (5 Mo). */
 
+    /** Erreur métier levée par le code (403, 404, 409, 400 avec code propre...). */
+    @ExceptionHandler(ApiException.class)
+    ResponseEntity<Erreur> metier(ApiException e, HttpServletRequest req) {
+        return reponse(e.status(), e.title(), e.getMessage(), e.code(), e.erreurs(), req, nouvelId());
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Erreur> autre(Exception e, HttpServletRequest req) {
         String id = nouvelId();
