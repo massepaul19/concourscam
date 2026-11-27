@@ -37,7 +37,7 @@ env_pret() { [ -f .env ] || cp .env.example .env; }
 # Crée les bases des services s'il en manque (sans effet si elles existent déjà).
 creer_bases() {
   local b e
-  for b in candidature_db; do
+  for b in candidature_db paiement_db; do
     e=$(docker exec pg-concours psql -U concours -d concours_db -tAc "SELECT 1 FROM pg_database WHERE datname='$b'")
     [ "$e" = 1 ] || docker exec pg-concours psql -U concours -d concours_db -c "CREATE DATABASE $b;" >/dev/null
   done

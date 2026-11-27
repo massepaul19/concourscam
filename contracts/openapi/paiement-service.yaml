@@ -1,0 +1,438 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - paiement-service
+  version: 1.0.0
+  description: |
+    Paiement des frais d'inscription d'un concours par Mobile Money (MTN MoMo,
+    Orange Money). En développement et en test, les opérateurs sont remplacés
+    par un simulateur (`MobileMoneySimulator`).
+
+    **Périmètre de cette version** : l'itération 3.
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`.
+
+    **Principe** : le montant à payer n'est jamais fourni par le client. Le
+    service le connaît grâce à l'événement `candidature.soumise` (champ
+    `fraisInscription`). Tant que cet événement n'est pas arrivé, la
+    candidature est inconnue du service (404).
+
+    **Cycle de vie d'un paiement** : `EN_ATTENTE` puis `CONFIRME`, `ECHEC` ou
+    `EXPIRE`. Ces trois derniers états sont définitifs. Un candidat peut
+    refaire un paiement après un `ECHEC` ou un `EXPIRE`, jamais après un
+    `CONFIRME`, ni pendant un `EN_ATTENTE`.
+
+    **Événements** :
+    - écoute `candidature.soumise` (voir `contracts/events/candidature.soumise.json`) ;
+    - publie `paiement.confirme` (voir `contracts/events/paiement.confirme.json`)
+      une seule fois, quand le paiement passe à `CONFIRME`.
+
+    **Visibilité** : un candidat ne voit que ses propres paiements (404
+    sinon). Un agent voit les paiements des concours de son établissement.
+
+    **Valeurs provisoires** : opérateurs acceptés, format du numéro de
+    téléphone, délai d'expiration (10 minutes) et règles du simulateur sont à
+    valider avec le métier.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+
+tags:
+  - name: Paiements
+    description: Initier et suivre le paiement des frais d'inscription.
+  - name: Operateurs
+    description: Confirmations envoyées par les opérateurs Mobile Money.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/paiements:
+    post:
+      operationId: initierPaiement
+      tags: [Paiements]
+      summary: Payer les frais d'inscription d'une candidature
+      description: |
+        **Accès : rôle `candidat`.**
+
+        Crée un paiement `EN_ATTENTE` et demande à l'opérateur d'envoyer une
+        demande de confirmation sur le téléphone indiqué. Le candidat valide
+        sur son téléphone ; le statut passe ensuite à `CONFIRME` ou `ECHEC`
+        (consulter `GET /api/paiements/{paiementId}`).
+
+        Le montant est celui des frais d'inscription du concours, connu du
+        service : il ne se donne pas dans la requête.
+
+        Erreurs 409 :
+        - `DEJA_PAYE` : un paiement `CONFIRME` existe déjà pour cette
+          candidature ;
+        - `PAIEMENT_EN_COURS` : un paiement `EN_ATTENTE` existe déjà pour
+          cette candidature.
+
+        Erreur 404 : candidature inconnue, ou qui n'appartient pas au
+        candidat. Si la candidature vient d'être soumise, réessayer dans
+        quelques secondes (l'événement n'est peut-être pas encore arrivé).
+      x-roles: [candidat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DemandePaiement"
+            example:
+              candidatureId: 7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11
+              operateur: MTN_MOMO
+              telephone: "+237677000000"
+      responses:
+        "202":
+          description: Paiement créé, en attente de la confirmation du candidat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paiement"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflit"
+        "503":
+          $ref: "#/components/responses/OperateurIndisponible"
+    get:
+      operationId: listerPaiements
+      tags: [Paiements]
+      summary: Lister des paiements
+      description: |
+        **Accès : rôles `candidat` et `agent`.**
+
+        Un candidat obtient ses propres paiements. Un agent obtient ceux des
+        concours de son établissement. Les plus récents d'abord par défaut.
+      x-roles: [candidat, agent]
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/Page"
+        - $ref: "./common.yaml#/components/parameters/Taille"
+        - $ref: "./common.yaml#/components/parameters/Tri"
+        - name: candidatureId
+          in: query
+          description: Ne garder que les paiements de cette candidature.
+          schema:
+            type: string
+            format: uuid
+        - name: concoursId
+          in: query
+          description: Ne garder que les paiements de ce concours.
+          schema:
+            type: string
+            format: uuid
+        - name: statut
+          in: query
+          description: Ne garder que les paiements dans cet état.
+          schema:
+            $ref: "#/components/schemas/StatutPaiement"
+      responses:
+        "200":
+          description: Une page de paiements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagePaiements"
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+
+  /api/paiements/{paiementId}:
+    parameters:
+      - $ref: "#/components/parameters/PaiementId"
+    get:
+      operationId: lirePaiement
+      tags: [Paiements]
+      summary: Lire un paiement
+      description: |
+        **Accès : rôles `candidat` (le sien) et `agent` (son établissement).**
+
+        Sert au suivi : le front peut interroger cette route toutes les
+        quelques secondes tant que le statut est `EN_ATTENTE`.
+      x-roles: [candidat, agent]
+      responses:
+        "200":
+          description: Le paiement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paiement"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+
+  /api/paiements/{paiementId}/verification:
+    parameters:
+      - $ref: "#/components/parameters/PaiementId"
+    post:
+      operationId: verifierPaiement
+      tags: [Paiements]
+      summary: Vérifier l'état d'un paiement auprès de l'opérateur
+      description: |
+        **Accès : rôles `candidat` (le sien) et `agent` (son établissement).**
+        Pas de corps de requête.
+
+        Interroge l'opérateur et met à jour le statut si besoin. Utile quand
+        la confirmation de l'opérateur n'est pas arrivée (rapprochement). Sur
+        un paiement déjà définitif, renvoie simplement le paiement.
+      x-roles: [candidat, agent]
+      responses:
+        "200":
+          description: Le paiement, avec son statut à jour.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Paiement"
+        "401":
+          $ref: "./common.yaml#/components/responses/NonAuthentifie"
+        "403":
+          $ref: "./common.yaml#/components/responses/AccesRefuse"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+        "503":
+          $ref: "#/components/responses/OperateurIndisponible"
+
+  /api/webhooks/paiements/{operateur}:
+    parameters:
+      - name: operateur
+        in: path
+        required: true
+        description: Opérateur qui envoie la confirmation.
+        schema:
+          $ref: "#/components/schemas/Operateur"
+    post:
+      operationId: recevoirConfirmationOperateur
+      tags: [Operateurs]
+      summary: Recevoir la confirmation d'un paiement
+      description: |
+        **Accès : public, sans jeton Keycloak.** Réservé aux opérateurs. La
+        requête est authentifiée par la signature de l'en-tête `X-Signature`
+        (HMAC-SHA256 du corps, avec un secret partagé par opérateur).
+
+        Cette route ne fait pas partie de l'API du front.
+
+        Le traitement est idempotent : une même confirmation reçue deux fois
+        ne change rien et renvoie 204.
+
+        Si le paiement passe à `CONFIRME`, le service publie
+        `paiement.confirme`.
+      x-roles: []
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          description: Signature HMAC-SHA256 du corps, en hexadécimal.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmationOperateur"
+            example:
+              reference: MTN-20270312-884213
+              resultat: SUCCES
+              montant: 25000
+      responses:
+        "204":
+          description: Confirmation prise en compte (ou déjà traitée).
+        "400":
+          $ref: "./common.yaml#/components/responses/RequeteInvalide"
+        "401":
+          description: Signature absente ou invalide (`SIGNATURE_INVALIDE`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Erreur"
+              example:
+                title: Signature invalide
+                status: 401
+                detail: La signature de la requête est absente ou invalide.
+                code: SIGNATURE_INVALIDE
+                timestamp: "2027-03-12T10:32:00+01:00"
+        "404":
+          $ref: "./common.yaml#/components/responses/Introuvable"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès Keycloak (voir `contracts/README.md`).
+
+  parameters:
+    PaiementId:
+      name: paiementId
+      in: path
+      required: true
+      description: Identifiant du paiement.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    OperateurIndisponible:
+      description: >-
+        L'opérateur Mobile Money ne répond pas. Rien n'a été débité : le
+        candidat peut réessayer plus tard.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "./common.yaml#/components/schemas/Erreur"
+          example:
+            title: Opérateur indisponible
+            status: 503
+            detail: L'opérateur ne répond pas. Réessayez dans un instant.
+            instance: /api/paiements
+            code: OPERATEUR_INDISPONIBLE
+            timestamp: "2027-03-12T10:32:00+01:00"
+
+  schemas:
+    Operateur:
+      type: string
+      description: Opérateur Mobile Money (valeurs provisoires).
+      enum: [MTN_MOMO, ORANGE_MONEY]
+      example: MTN_MOMO
+
+    StatutPaiement:
+      type: string
+      description: >-
+        `EN_ATTENTE` : le candidat n'a pas encore confirmé. `CONFIRME`,
+        `ECHEC` et `EXPIRE` sont définitifs.
+      enum: [EN_ATTENTE, CONFIRME, ECHEC, EXPIRE]
+      example: EN_ATTENTE
+
+    DemandePaiement:
+      type: object
+      required: [candidatureId, operateur, telephone]
+      properties:
+        candidatureId:
+          type: string
+          format: uuid
+          description: Candidature dont on paie les frais.
+        operateur:
+          $ref: "#/components/schemas/Operateur"
+        telephone:
+          type: string
+          description: >-
+            Numéro Mobile Money du payeur, au format international (valeur
+            provisoire : numéro camerounais commençant par +2376).
+          pattern: '^\+2376[0-9]{8}$'
+          example: "+237677000000"
+
+    Paiement:
+      type: object
+      required: [id, candidatureId, concoursId, montant, operateur, statut, dateCreation, expireLe]
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidatureId:
+          type: string
+          format: uuid
+        concoursId:
+          type: string
+          format: uuid
+        numeroCandidature:
+          type: string
+          description: Numéro lisible de la candidature.
+          example: CC-2027-000001
+        montant:
+          type: integer
+          format: int64
+          description: Frais payés, en francs CFA (XAF), sans décimales.
+          example: 25000
+        operateur:
+          $ref: "#/components/schemas/Operateur"
+        telephoneMasque:
+          type: string
+          description: Numéro du payeur, partiellement masqué. Jamais le numéro complet.
+          example: "+2376****0000"
+        statut:
+          $ref: "#/components/schemas/StatutPaiement"
+        motifEchec:
+          type: string
+          nullable: true
+          description: >-
+            Présent seulement si le statut est `ECHEC`. Valeurs provisoires :
+            `SOLDE_INSUFFISANT`, `REFUSE_PAR_LE_CLIENT`, `REFUSE_PAR_OPERATEUR`.
+          example: SOLDE_INSUFFISANT
+        referenceOperateur:
+          type: string
+          nullable: true
+          description: Référence de la transaction chez l'opérateur.
+          example: MTN-20270312-884213
+        dateCreation:
+          type: string
+          format: date-time
+        expireLe:
+          type: string
+          format: date-time
+          description: Au-delà, un paiement resté `EN_ATTENTE` passe à `EXPIRE`.
+        dateConfirmation:
+          type: string
+          format: date-time
+          nullable: true
+          description: Présent seulement si le statut est `CONFIRME`.
+      example:
+        id: 3f0a6f8e-4c7d-4b36-8a12-5d9e7b1c2a40
+        candidatureId: 7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11
+        concoursId: 51ddc396-d9d6-467e-9059-1601b0b62422
+        numeroCandidature: CC-2027-000001
+        montant: 25000
+        operateur: MTN_MOMO
+        telephoneMasque: "+2376****0000"
+        statut: EN_ATTENTE
+        motifEchec: null
+        referenceOperateur: null
+        dateCreation: "2027-03-12T10:30:00+01:00"
+        expireLe: "2027-03-12T10:40:00+01:00"
+        dateConfirmation: null
+
+    PagePaiements:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/Page"
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "#/components/schemas/Paiement"
+
+    ConfirmationOperateur:
+      type: object
+      description: Message envoyé par l'opérateur (format provisoire, à adapter à chaque opérateur réel).
+      required: [reference, resultat]
+      properties:
+        reference:
+          type: string
+          description: Référence de la transaction chez l'opérateur.
+        resultat:
+          type: string
+          enum: [SUCCES, ECHEC]
+        montant:
+          type: integer
+          format: int64
+          description: Montant débité, vérifié par le service avant de confirmer.
+        motif:
+          type: string
+          description: Raison de l'échec, si `resultat` vaut `ECHEC`.

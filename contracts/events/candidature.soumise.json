@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "candidature.soumise",
+  "title": "candidature.soumise",
+  "description": "Une candidature vient de passer de BROUILLON à SOUMISE. Sujet Kafka : candidature.soumise. Clé du message : candidatureId.",
+  "x-publiePar": "candidature-service",
+  "x-ecoutePar": {
+    "paiement-service": "Enregistre la candidature et les frais à payer (fraisInscription).",
+    "notification-service": "Envoie l'accusé de réception."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "candidature.soumise" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["candidatureId", "numero", "candidatId", "concoursId", "etablissementId", "fraisInscription"],
+      "additionalProperties": false,
+      "properties": {
+        "candidatureId": { "type": "string", "format": "uuid" },
+        "numero": { "type": "string", "description": "Numéro lisible de la candidature.", "examples": ["CC-2027-000001"] },
+        "candidatId": { "type": "string", "format": "uuid", "description": "Identifiant du compte Keycloak du candidat." },
+        "concoursId": { "type": "string", "format": "uuid" },
+        "etablissementId": { "type": "string", "format": "uuid" },
+        "fraisInscription": { "type": "integer", "minimum": 0, "description": "Frais d'inscription en francs CFA (XAF), sans décimales.", "examples": [25000] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "b3f1c0de-7a41-4c8e-9a21-5c3d2e1f0a99",
+      "type": "candidature.soumise",
+      "version": 1,
+      "occurredAt": "2027-03-12T10:29:41+01:00",
+      "data": {
+        "candidatureId": "7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11",
+        "numero": "CC-2027-000001",
+        "candidatId": "0a304cdc-1b7e-4e0a-8d0f-2c6b9e4a7f10",
+        "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
+        "etablissementId": "d3f5f604-085c-4165-bc5f-f63643e892d7",
+        "fraisInscription": 25000
+      }
+    }
+  ]
+}

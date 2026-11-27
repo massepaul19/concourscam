@@ -1,0 +1,38 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: paiement-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/paiement_db
+    username: concours
+    password: concours
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  # TODO 10 : quand tu écris la partie Kafka, ajouter ici l'adresse du serveur
+  # (spring.kafka.bootstrap-servers: localhost:9092) et le groupe de consommateurs.
+  # Si spring-kafka est dans pom.xml, supprimer aussi toute ligne "autoconfigure: exclude" de Kafka.
+
+paiement:
+  # Un paiement EN_ATTENTE passe à EXPIRE au bout de ce délai (valeur provisoire).
+  expiration-minutes: 10
+  # Secrets de signature des webhooks (valeurs de DÉVELOPPEMENT uniquement ; en test et prod : Secrets Kubernetes).
+  webhook:
+    secret-mtn-momo: secret-dev-mtn
+    secret-orange-money: secret-dev-orange
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

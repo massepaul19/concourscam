@@ -22,7 +22,7 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 | Service | Contrat | État |
 |---|---|---|
 | `concours-service` | `openapi/concours-service.yaml` | Écrit (itération 1) : catalogue (établissements, filières, concours). Lecture et écriture implémentées. Centres et salles à venir |
-| `candidature-service` | `openapi/candidature-service.yaml` | À écrire (itération 2) |
+| `candidature-service` | `openapi/candidature-service.yaml` | Écrit et validé (itération 2) : profil, candidatures, pièces, soumission, vue agent. 27 tests, voir `docs/rapport-candidature-service.md` |
 | `paiement-service` | `openapi/paiement-service.yaml` | À écrire (itération 3) |
 | `deliberation-service` | `openapi/deliberation-service.yaml` | À écrire (itération 5) |
 | `resultat-service` | `openapi/resultat-service.yaml` | À écrire (itération 6) |

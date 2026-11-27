@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "paiement.confirme",
+  "title": "paiement.confirme",
+  "description": "Les frais d'inscription d'une candidature sont payés. Publié une seule fois par candidature, quand le paiement passe à CONFIRME. Sujet Kafka : paiement.confirme. Clé du message : candidatureId. Ne contient jamais de numéro de téléphone.",
+  "x-publiePar": "paiement-service",
+  "x-ecoutePar": {
+    "candidature-service": "Marque le dossier comme payé.",
+    "notification-service": "Envoie la confirmation de paiement."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "paiement.confirme" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["candidatureId", "paiementId", "montant", "operateur"],
+      "additionalProperties": false,
+      "properties": {
+        "candidatureId": { "type": "string", "format": "uuid" },
+        "paiementId": { "type": "string", "format": "uuid" },
+        "montant": { "type": "integer", "minimum": 0, "description": "Montant payé en francs CFA (XAF), sans décimales.", "examples": [25000] },
+        "operateur": { "enum": ["MTN_MOMO", "ORANGE_MONEY"] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "e91c7a20-3f5b-4d6a-8b14-0a2f9c7d1e55",
+      "type": "paiement.confirme",
+      "version": 1,
+      "occurredAt": "2027-03-12T10:32:00+01:00",
+      "data": {
+        "candidatureId": "7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11",
+        "paiementId": "3f0a6f8e-4c7d-4b36-8a12-5d9e7b1c2a40",
+        "montant": 25000,
+        "operateur": "MTN_MOMO"
+      }
+    }
+  ]
+}

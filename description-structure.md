@@ -25,7 +25,7 @@ concourscam/
 ├── ansible/         Préparation et déploiement des serveurs
 ├── tests/           Tests transverses : charge (k6), bout en bout (Cypress), sécurité (ZAP)
 ├── docs/            Documentation et décisions d'architecture
-├── scripts/         Scripts utilitaires
+├── scripts/         Scripts utilitaires (dont `scripts/test/` : tests rejouables des services, voir `docs/rapport-candidature-service.md`)
 └── (fichiers racine)
 ```
 

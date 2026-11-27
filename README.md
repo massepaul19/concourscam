@@ -230,6 +230,7 @@ Les clients (web, mobile) n'appellent que la gateway. Les ports des services ser
 - [x] Guide de programmation (`docs/guide-programmation.md`)
 - [x] Conventions des API (`contracts/README.md`) et composants communs (`contracts/openapi/common.yaml`)
 - [x] Contrat OpenAPI de `concours-service` (catalogue, itération 1)
+- [x] `candidature-service` (itération 2) validé en mode développement : profil, candidatures, pièces, soumission, vue agent ; 27 tests rejouables (`scripts/test/`), rapport dans `docs/rapport-candidature-service.md`
 - [ ] Contrats OpenAPI des autres services et schémas d'événements Kafka
 - [ ] `docker-compose.yml`, `.env.example`, initialisation PostgreSQL
 - [ ] Répartition des tâches (`docs/repartition-equipe.md`, `CONTRIBUTING.md`, `docs/guide-front.md`)
