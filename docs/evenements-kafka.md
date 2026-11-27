@@ -2,13 +2,14 @@
 
 Un **événement** est un message qui dit « ceci vient de se produire ». Le service qui le publie ne sait pas qui l'écoute : chaque service intéressé réagit de son côté. Voir `architecture.md` pour le contexte.
 
-## 1. Les six événements
+## 1. Les sept événements
 
 | Événement | Publié par | Écouté par | Effet chez celui qui écoute |
 |---|---|---|---|
 | `candidature.soumise` | candidature-service | notification-service | Envoie l'accusé de réception |
 | `paiement.confirme` | paiement-service | candidature-service, notification-service | Passe le dossier à « payé », envoie la confirmation |
 | `dossier.valide` | candidature-service | notification-service | Prévient le candidat que son dossier est accepté |
+| `dossier.rejete` | candidature-service | notification-service | Prévient le candidat que son dossier est rejeté |
 | `candidat.affecte` | candidature-service | deliberation-service, notification-service | Connaît la salle du candidat, envoie la convocation |
 | `deliberation.cloturee` | deliberation-service | resultat-service | Prépare les résultats pour la publication |
 | `resultats.publies` | resultat-service | notification-service, candidature-service | Envoie les SMS, met à jour le statut final du dossier |
@@ -20,6 +21,8 @@ Un **événement** est un message qui dit « ceci vient de se produire ». Le se
     candidature.soumise  ->  paiement.confirme  ->  dossier.valide
               ->  candidat.affecte  ->  (épreuves)  ->  deliberation.cloturee
               ->  resultats.publies
+
+Un dossier rejeté s'arrête à `dossier.rejete`.
 
 ## 3. Format d'un événement
 

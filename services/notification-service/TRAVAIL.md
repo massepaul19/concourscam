@@ -1,6 +1,6 @@
 # notification-service : fiche de travail (itérations 4 et 7)
 
-> **Mission** : envoyer des SMS et e-mails aux candidats quand quelque chose se passe (candidature reçue, paiement confirmé, dossier validé, convocation, résultats), garder l'historique, et permettre à un agent d'envoyer un SMS à tous les candidats d'un concours. En développement, le SMS est un simulateur qui écrit dans les logs.
+> **Mission** : envoyer des SMS et e-mails aux candidats quand quelque chose se passe (candidature reçue, paiement confirmé, dossier validé ou rejeté, convocation, résultats), garder l'historique, et permettre à un agent d'envoyer un SMS à tous les candidats d'un concours. En développement, le SMS est un simulateur qui écrit dans les logs.
 
 Port **8086**. Base **MongoDB `notification_db`**. Issues de suivi **#37** et **#49**. Branche de travail : `feature/notification-service`.
 
@@ -22,7 +22,7 @@ git push origin feature/notification-service
 ## 2. À lire (30 minutes)
 
 1. `contracts/openapi/notification-service.yaml` : **le contrat, gelé.** Une route te paraît fausse ? Dis-le à l'architecte.
-2. `contracts/events/` : `candidature.soumise`, `paiement.confirme`, `dossier.valide`, `candidat.affecte`, `resultats.publies`.
+2. `contracts/events/` : `candidature.soumise`, `paiement.confirme`, `dossier.valide`, `dossier.rejete`, `candidat.affecte`, `resultats.publies`.
 3. `services/paiement-service/` : un service déjà fait sur le même modèle. Copie sa manière de gérer les rôles et les erreurs.
 4. `docs/guide-programmation.md`, section 6 : la définition de « terminé ».
 
@@ -38,7 +38,7 @@ git push origin feature/notification-service
 | 6 | moyen | `NotificationController.java` | `GET /api/notifications/moi` et `GET /api/notifications` |
 | 7 | difficile | `NotificationController.java`, `RabbitConfig.java` | `POST /api/notifications/lots` et `GET .../lots/{id}` |
 | 8 | moyen | `SmsBatchConsumer.java`, `Lot.java` | Envoyer un SMS par message de la file, compter les succès et échecs |
-| 9 | moyen à difficile | `EvenementsNotification.java` | Réagir à chaque événement (9a à 9e) |
+| 9 | moyen à difficile | `EvenementsNotification.java` | Réagir à chaque événement (9a à 9f) |
 | 10 | facile | `EmailSender.java` | Faux envoi d'e-mail (logs) |
 | 11 | facile | `Dockerfile` | Compléter le Dockerfile (4 petits TODO dedans) |
 

@@ -186,7 +186,7 @@ components:
       enum: [SMS, EMAIL]
     TypeNotification:
       type: string
-      enum: [ACCUSE_RECEPTION, PAIEMENT_CONFIRME, DOSSIER_VALIDE, CONVOCATION, RESULTATS, ANNONCE]
+      enum: [ACCUSE_RECEPTION, PAIEMENT_CONFIRME, DOSSIER_VALIDE, DOSSIER_REJETE, CONVOCATION, RESULTATS, ANNONCE]
     StatutNotification:
       type: string
       description: '`EN_ATTENTE`, puis `ENVOYE` ou `ECHEC` (états définitifs).'

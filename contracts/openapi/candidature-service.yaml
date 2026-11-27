@@ -504,7 +504,7 @@ paths:
         Le dossier passe à `REJETEE`, état définitif, avec un motif que le
         candidat peut lire. Possible depuis `SOUMISE` ou `PAYEE`
         (`409 STATUT_INVALIDE` sinon). Le remboursement d'un dossier déjà payé
-        n'est pas traité dans cette version.
+        n'est pas traité dans cette version. Publie `dossier.rejete`, sans le motif.
       x-roles: [agent]
       parameters:
         - name: candidatureId

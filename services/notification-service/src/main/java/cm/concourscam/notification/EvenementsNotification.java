@@ -30,6 +30,11 @@ public class EvenementsNotification {
         throw new UnsupportedOperationException("TODO 9c");
     }
 
+    /** TODO 9f (facile) : envoyer DOSSIER_REJETE, sans le motif. */
+    public void dossierRejete(String json) {
+        throw new UnsupportedOperationException("TODO 9f");
+    }
+
     /** TODO 9d (moyen) : envoyer CONVOCATION avec la salle, le numéro de place et la date. */
     public void surCandidatAffecte(String json) {
         throw new UnsupportedOperationException("TODO 9d");
