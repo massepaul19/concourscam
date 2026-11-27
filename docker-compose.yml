@@ -139,6 +139,8 @@ services:
     <<: *app
     build: ./services/centre-service
     ports: ["8087:8087"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   document-service:
     <<: *app
