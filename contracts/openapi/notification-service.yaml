@@ -7,7 +7,7 @@ info:
     développement et en test, l'envoi de SMS est remplacé par un simulateur
     (`SmsSimulator`) qui écrit le message dans les logs.
 
-    **Périmètre de cette version** : itérations 4 (notifications) et 7 (SMS en lot).
+    **Périmètre de cette version** : itération 4 (notifications et SMS en lot).
 
     **Conventions communes** (URL, authentification, erreurs, pagination,
     formats) : voir `contracts/README.md`.

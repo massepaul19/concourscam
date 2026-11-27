@@ -19,12 +19,12 @@ ConcoursCam est une application en **microservices** : au lieu d'un gros program
                  MinIO (fichiers)    Redis (cache)     RabbitMQ
                          Kafka (événements entre services)
 
-## 2. Les 15 conteneurs
+## 2. Les 17 conteneurs
 
 | Groupe | Conteneurs |
 |---|---|
 | Entrée | `gateway`, `web` |
-| Services métier | `concours-service`, `candidature-service`, `paiement-service`, `deliberation-service`, `resultat-service`, `notification-service` |
+| Services métier | `concours-service`, `candidature-service`, `paiement-service`, `deliberation-service`, `resultat-service`, `notification-service`, `centre-service`, `document-service` |
 | Sécurité | `keycloak` |
 | Données | `postgresql`, `redis`, `minio`, `mongodb` |
 | Messagerie | `kafka`, `rabbitmq` |
@@ -33,8 +33,10 @@ ConcoursCam est une application en **microservices** : au lieu d'un gros program
 
 | Service | Responsabilité |
 |---|---|
-| concours-service | Concours, établissements, filières, règles d'éligibilité, centres et salles |
-| candidature-service | Dossiers des candidats, pièces justificatives, instruction, convocations |
+| concours-service | Concours, établissements, filières, règles d'éligibilité |
+| candidature-service | Dossiers des candidats, éligibilité, instruction |
+| centre-service | Centres, salles, répartition, présences |
+| document-service | Pièces justificatives, photos, convocations PDF |
 | paiement-service | Frais de concours, paiement Mobile Money (MTN MoMo, Orange Money) |
 | deliberation-service | Anonymat, saisie des notes, double correction, classement |
 | resultat-service | Publication et consultation des résultats (le plus sollicité) |

@@ -7,7 +7,7 @@ info:
     d'éligibilité.
 
     **Périmètre de cette version** : l'itération 2. Le paiement
-    (itération 3), la validation et le rejet par l'agent (itération 4)
+    (itération 3), la validation et le rejet par l'agent (itération 2)
     seront ajoutés dans une version ultérieure de ce même contrat.
 
     **Conventions communes** (URL, authentification, erreurs, pagination,

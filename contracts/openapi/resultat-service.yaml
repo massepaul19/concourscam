@@ -7,7 +7,7 @@ info:
     soumis au pic de consultation (objectif : 5 000 consultations par minute),
     donc la lecture passe d'abord par un cache Redis.
 
-    **Périmètre de cette version** : l'itération 6.
+    **Périmètre de cette version** : l'itération 8.
 
     **Conventions communes** (URL, authentification, erreurs, pagination,
     formats) : voir `contracts/README.md`. Toutes les routes commencent par

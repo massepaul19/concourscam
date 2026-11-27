@@ -8,13 +8,13 @@ Un **événement** est un message qui dit « ceci vient de se produire ». Le se
 |---|---|---|---|
 | `candidature.soumise` | candidature-service | notification-service | Envoie l'accusé de réception |
 | `paiement.confirme` | paiement-service | candidature-service, notification-service | Passe le dossier à « payé », envoie la confirmation |
-| `dossier.valide` | candidature-service | notification-service | Prévient le candidat que son dossier est accepté |
+| `dossier.valide` | candidature-service | notification-service, centre-service | Prévient le candidat que son dossier est accepté |
 | `dossier.rejete` | candidature-service | notification-service | Prévient le candidat que son dossier est rejeté |
-| `candidat.affecte` | candidature-service | deliberation-service, notification-service | Connaît la salle du candidat, envoie la convocation |
+| `candidat.affecte` | centre-service | deliberation-service, notification-service, document-service | Connaît la salle du candidat, envoie la convocation |
 | `deliberation.cloturee` | deliberation-service | resultat-service | Prépare les résultats pour la publication |
 | `resultats.publies` | resultat-service | notification-service, candidature-service | Envoie les SMS, met à jour le statut final du dossier |
 
-`concours-service` ne publie ni n'écoute d'événement : les autres services lui posent leurs questions par REST (règles d'éligibilité, centres, salles).
+`concours-service` ne publie ni n'écoute d'événement : les autres services lui posent leurs questions par REST (règles d'éligibilité).
 
 ## 2. Le déroulement d'un candidat
 

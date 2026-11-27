@@ -1,4 +1,4 @@
-# notification-service : fiche de travail (itérations 4 et 7)
+# notification-service : fiche de travail (itération 4)
 
 > **Mission** : envoyer des SMS et e-mails aux candidats quand quelque chose se passe (candidature reçue, paiement confirmé, dossier validé ou rejeté, convocation, résultats), garder l'historique, et permettre à un agent d'envoyer un SMS à tous les candidats d'un concours. En développement, le SMS est un simulateur qui écrit dans les logs.
 

@@ -6,7 +6,7 @@
   "x-publiePar": "candidature-service",
   "x-ecoutePar": {
     "notification-service": "Prévient le candidat que son dossier est validé.",
-    "concours-service": "Prend le candidat en compte pour la répartition en salles (à confirmer, voir description-structure.md)."
+    "centre-service": "Prend le candidat en compte pour la répartition en salles."
   },
   "type": "object",
   "required": ["eventId", "type", "version", "occurredAt", "data"],

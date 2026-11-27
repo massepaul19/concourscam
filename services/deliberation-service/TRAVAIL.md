@@ -1,4 +1,4 @@
-# deliberation-service : fiche de travail (itération 5)
+# deliberation-service : fiche de travail (itération 7)
 
 **Mission** : copies anonymes, double correction, arbitrage, classement par filière, clôture.
 

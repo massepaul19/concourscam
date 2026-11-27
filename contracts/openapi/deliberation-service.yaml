@@ -6,7 +6,7 @@ info:
     Anonymat des copies, saisie des notes par deux correcteurs, moyennes
     pondérées, classement par filière et clôture de la délibération.
 
-    **Périmètre de cette version** : l'itération 5.
+    **Périmètre de cette version** : l'itération 7.
 
     **Conventions communes** (URL, authentification, erreurs, pagination,
     formats) : voir `contracts/README.md`. Toutes les routes de ce service
