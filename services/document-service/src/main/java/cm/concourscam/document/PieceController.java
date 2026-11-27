@@ -1,46 +1,141 @@
 package cm.concourscam.document;
 
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.apache.tika.Tika;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Pièces justificatives. Mêmes URL et mêmes erreurs que dans candidature-service (à reprendre de là-bas).
- * Contrat : contracts/openapi/document-service.yaml. Les routes pas encore faites répondent 501.
- */
+/** Pièces justificatives. Contrat : contracts/openapi/document-service.yaml. */
 @RestController
 @RequestMapping("/api/candidatures/{candidatureId}/pieces")
 public class PieceController {
 
-    private static ResponseStatusException pasFait() {
-        return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
+    private static final Tika TIKA = new Tika();
+    private static final Set<String> TYPES = Set.of("ACTE_NAISSANCE", "DIPLOME", "PHOTO_IDENTITE", "CNI",
+            "RELEVE_NOTES", "AUTRE");
+    private static final Set<String> FORMATS = Set.of("application/pdf", "image/jpeg", "image/png");
+    private static final long TAILLE_MAX = 5L * 1024 * 1024;
+    private static final int MAX_AUTRES = 5;
+
+    private final ClientCandidature candidatures;
+    private final Depot depot;
+    private final Stockage stockage;
+
+    PieceController(ClientCandidature candidatures, Depot depot, Stockage stockage) {
+        this.candidatures = candidatures;
+        this.depot = depot;
+        this.stockage = stockage;
     }
 
-    /** TODO 2 (moyen) : lister les pièces d'une candidature (rôles candidat et agent). */
     @GetMapping
-    public Object lister(@PathVariable("candidatureId") UUID candidatureId) { throw pasFait(); }
+    List<Depot.Piece> lister(@PathVariable("candidatureId") UUID candidatureId,
+                             @RequestHeader("Authorization") String jeton) {
+        candidatures.lire(candidatureId, jeton);
+        return depot.pieces(candidatureId);
+    }
 
-    /**
-     * TODO 2 : ajouter une pièce (rôle candidat). PDF, JPEG, PNG, 5 Mo au maximum.
-     * Une pièce par type, sauf AUTRE (5). Erreurs : FICHIER_TROP_GROS, FORMAT_NON_ACCEPTE, TROP_DE_PIECES.
-     * Stockage dans MinIO (ajouter la dépendance dans pom.xml).
-     * TODO 3 (moyen) : vérifier que la candidature est au candidat et encore en BROUILLON (voir la fiche, section 3).
-     * TODO 4 (difficile) : si le type est PHOTO_IDENTITE, normaliser la photo (400 PHOTO_INUTILISABLE).
-     * TODO 5 (moyen) : calculer et enregistrer l'empreinte SHA-256 du fichier.
-     */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Object ajouter(@PathVariable("candidatureId") UUID candidatureId,
-                          @RequestParam("type") String type,
-                          @RequestParam("fichier") MultipartFile fichier) { throw pasFait(); }
+    ResponseEntity<Depot.Piece> ajouter(@PathVariable("candidatureId") UUID candidatureId,
+                                        @RequestParam("type") String type,
+                                        @RequestParam("fichier") MultipartFile fichier,
+                                        @RequestHeader("Authorization") String jeton) throws IOException {
+        ClientCandidature.Dossier d = modifiable(candidatureId, jeton);
+        if (!TYPES.contains(type)) throw ApiException.invalide("type", "Valeur invalide.");
+        if (fichier.isEmpty()) throw ApiException.invalide("fichier", "Le fichier est vide.");
+        if (fichier.getSize() > TAILLE_MAX) {
+            throw ApiException.requeteInvalide("FICHIER_TROP_GROS", "Le fichier dépasse 5 Mo.");
+        }
+        byte[] donnees = fichier.getBytes();
+        String mime = TIKA.detect(donnees);   // d'après le contenu, pas le nom
+        if (!FORMATS.contains(mime)) {
+            throw ApiException.requeteInvalide("FORMAT_NON_ACCEPTE", "Formats acceptés : PDF, JPEG, PNG.");
+        }
+        if ("AUTRE".equals(type) && depot.compter(candidatureId, type) >= MAX_AUTRES) {
+            throw ApiException.requeteInvalide("TROP_DE_PIECES", "Cinq pièces de type AUTRE au maximum.");
+        }
+        // TODO 4 : normaliser la photo d'identité.
 
-    /** TODO 2 : retirer une pièce (rôle candidat). 409 CANDIDATURE_NON_MODIFIABLE hors brouillon (TODO 3). */
+        UUID pieceId = UUID.randomUUID();
+        stockage.enregistrer(Stockage.cle(candidatureId, pieceId), donnees, mime);
+        Optional<UUID> ancienne;
+        try {
+            ancienne = depot.ajouter(d, pieceId, type, nomSur(fichier.getOriginalFilename()), mime,
+                    donnees.length, empreinte(donnees));
+        } catch (RuntimeException e) {
+            stockage.supprimer(Stockage.cle(candidatureId, pieceId));
+            throw e;
+        }
+        ancienne.ifPresent(a -> stockage.supprimer(Stockage.cle(candidatureId, a)));
+        return ResponseEntity
+                .created(URI.create("/api/candidatures/" + candidatureId + "/pieces/" + pieceId))
+                .body(trouver(candidatureId, pieceId));
+    }
+
     @DeleteMapping("/{pieceId}")
-    public Object retirer(@PathVariable("candidatureId") UUID candidatureId, @PathVariable("pieceId") UUID pieceId) { throw pasFait(); }
+    ResponseEntity<Void> retirer(@PathVariable("candidatureId") UUID candidatureId,
+                                 @PathVariable("pieceId") UUID pieceId,
+                                 @RequestHeader("Authorization") String jeton) {
+        modifiable(candidatureId, jeton);
+        trouver(candidatureId, pieceId);
+        depot.supprimer(pieceId);
+        stockage.supprimer(Stockage.cle(candidatureId, pieceId));
+        return ResponseEntity.noContent().build();
+    }
 
-    /** TODO 2 : télécharger le contenu d'une pièce (rôles candidat et agent), dans son format. */
     @GetMapping("/{pieceId}/contenu")
-    public Object contenu(@PathVariable("candidatureId") UUID candidatureId, @PathVariable("pieceId") UUID pieceId) { throw pasFait(); }
+    ResponseEntity<byte[]> contenu(@PathVariable("candidatureId") UUID candidatureId,
+                                   @PathVariable("pieceId") UUID pieceId,
+                                   @RequestHeader("Authorization") String jeton) {
+        candidatures.lire(candidatureId, jeton);
+        Depot.Piece p = trouver(candidatureId, pieceId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(p.typeMime()))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(p.nomFichier(), StandardCharsets.UTF_8).build().toString())
+                .body(stockage.lire(Stockage.cle(candidatureId, pieceId)));
+    }
+
+    /** Écriture : seulement le candidat propriétaire, dossier en BROUILLON. */
+    private ClientCandidature.Dossier modifiable(UUID candidatureId, String jeton) {
+        Utilisateur u = Utilisateur.courant();
+        u.exiger("candidat");
+        ClientCandidature.Dossier d = candidatures.lire(candidatureId, jeton);
+        if (!d.candidat().id().equals(u.uuid())) {
+            throw ApiException.introuvable("Aucune candidature ne correspond à cet identifiant.");
+        }
+        if (!"BROUILLON".equals(d.statut())) {
+            throw ApiException.conflit("CANDIDATURE_NON_MODIFIABLE", "Cette candidature n'est plus modifiable.");
+        }
+        return d;
+    }
+
+    private Depot.Piece trouver(UUID candidatureId, UUID pieceId) {
+        return depot.piece(candidatureId, pieceId)
+                .orElseThrow(() -> ApiException.introuvable("Aucune pièce ne correspond à cet identifiant."));
+    }
+
+    private static String empreinte(byte[] donnees) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(donnees));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String nomSur(String original) {
+        String n = original == null ? "" : original.replace('\\', '/');
+        n = n.substring(n.lastIndexOf('/') + 1).trim();
+        if (n.isEmpty()) n = "fichier";
+        return n.length() > 200 ? n.substring(0, 200) : n;
+    }
 }

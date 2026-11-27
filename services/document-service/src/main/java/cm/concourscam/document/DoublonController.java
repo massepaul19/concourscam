@@ -1,21 +1,31 @@
 package cm.concourscam.document;
 
+import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
-/** Pièces suspectées d'être dupliquées entre candidats. Contrat : contracts/openapi/document-service.yaml. */
+/** Pièces suspectées d'être dupliquées entre candidats. */
 @RestController
 @RequestMapping("/api/documents")
 public class DoublonController {
 
-    /**
-     * TODO 5 (moyen) : lister les doublons d'un concours (rôle agent) : une ligne par paire de candidatures
-     * ayant une pièce de même empreinte SHA-256 et de même type. Le rejet reste une décision de l'agent.
-     */
+    private final Depot depot;
+    private final boolean agentSansEtablissement;
+
+    DoublonController(Depot depot,
+                      @Value("${document.agent-sans-etablissement-autorise:true}") boolean agentSansEtablissement) {
+        this.depot = depot;
+        this.agentSansEtablissement = agentSansEtablissement;
+    }
+
     @GetMapping("/concours/{concoursId}/doublons")
-    public Object doublons(@PathVariable("concoursId") UUID concoursId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
+    List<Depot.Doublon> doublons(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur u = Utilisateur.courant();
+        u.exiger("agent");
+        if (u.etablissementId() == null && !agentSansEtablissement) {
+            throw ApiException.introuvable("Concours introuvable.");
+        }
+        return depot.doublons(concoursId, u.etablissementId());
     }
 }
