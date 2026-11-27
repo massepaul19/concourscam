@@ -1,27 +1,44 @@
 package cm.concourscam.document;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
-/** Événements Kafka et génération de la convocation. Schémas : contracts/events/. */
+/** Écoute candidat.affecte. Inactive tant que kafka.actif=false. */
 @Component
 public class EvenementsDocument {
 
-    /**
-     * TODO 6 (moyen) : écouter candidat.affecte (groupe de consommateurs : document-service).
-     * Mémoriser candidatureId, numero, centre, salle, numeroPlace, dateEpreuve.
-     * Ajouter spring.kafka.bootstrap-servers (localhost:9092) dans application.yml.
-     * Ne pas traiter deux fois le même eventId.
-     */
-    public void candidatAffecte(String message) {
-        throw new UnsupportedOperationException("TODO 6");
+    private static final Logger log = LoggerFactory.getLogger(EvenementsDocument.class);
+
+    private final ObjectMapper json;
+    private final DepotAffectation depot;
+
+    EvenementsDocument(ObjectMapper json, DepotAffectation depot) {
+        this.json = json;
+        this.depot = depot;
     }
 
-    /**
-     * TODO 7 (difficile) : générer la convocation PDF : nom, numéro, centre, salle, place, date, et un QR code
-     * qui contient le candidatureId. Ajouter PDFBox et ZXing dans pom.xml (PDFBox 3.0.8 est déjà utilisé dans resultat-service).
-     * Test : le PDF s'ouvre et le QR code se relit.
-     */
-    public byte[] genererConvocation(Object affectation) {
-        throw new UnsupportedOperationException("TODO 7");
+    @KafkaListener(topics = "candidat.affecte", groupId = "document-service",
+            autoStartup = "${kafka.actif:false}")
+    public void candidatAffecte(String message) {
+        try {
+            JsonNode d = json.readTree(message).required("data");
+            depot.enregistrer(new DepotAffectation.Affectation(
+                    UUID.fromString(d.required("candidatureId").asText()),
+                    d.required("numero").asText(),
+                    UUID.fromString(d.required("candidatId").asText()),
+                    UUID.fromString(d.required("concoursId").asText()),
+                    d.required("centre").asText(),
+                    d.required("salle").asText(),
+                    d.required("numeroPlace").asInt(),
+                    OffsetDateTime.parse(d.required("dateEpreuve").asText())));
+        } catch (Exception e) {
+            log.error("Message candidat.affecte ignoré : {}", message, e);
+        }
     }
 }

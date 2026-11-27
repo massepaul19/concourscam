@@ -21,7 +21,7 @@ class ClientCandidature {
     record Concours(UUID id, Etablissement etablissement) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Candidat(UUID id) {}
+    record Candidat(UUID id, String nom, String prenoms) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Dossier(UUID id, String numero, String statut, Candidat candidat, Concours concours) {}
