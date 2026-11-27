@@ -10,4 +10,5 @@ fi
 rc=0
 "$d/candidature.sh" || rc=1
 "$d/pieces.sh" || rc=1
+"$d/repartition.sh" || rc=1
 exit "$rc"

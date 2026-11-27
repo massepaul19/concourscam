@@ -5,7 +5,10 @@ cd "$(dirname "$0")/../.."
 source scripts/test/lib.sh
 
 PSQL="docker exec pg-concours psql -U concours -d candidature_db -tA"
-mapfile -t SOUM < <($PSQL -c "SELECT id FROM candidature WHERE statut='SOUMISE' ORDER BY date_creation LIMIT 2")
+SUB="$(echo "$CAND" | jq -Rr 'split(".")[1] | @base64d | fromjson | .sub')"
+# Dossier prêtable : candidat1 ne doit pas avoir une autre candidature au même concours.
+PRETABLE="$($PSQL -c "SELECT c.id FROM candidature c WHERE c.statut='SOUMISE' AND (c.candidat_id='$SUB' OR NOT EXISTS (SELECT 1 FROM candidature x WHERE x.candidat_id='$SUB' AND x.concours_id=c.concours_id)) ORDER BY c.date_creation LIMIT 1")"
+mapfile -t SOUM < <($PSQL -c "SELECT id FROM candidature WHERE statut='SOUMISE' ORDER BY (id::text='$PRETABLE') DESC, date_creation LIMIT 2")
 BROUILLON="$($PSQL -c "SELECT id FROM candidature WHERE statut='BROUILLON' LIMIT 1")"
 if [ "${#SOUM[@]}" -lt 2 ]; then
   echo "Il faut 2 dossiers SOUMISE en base (il y en a ${#SOUM[@]})." >&2
@@ -16,11 +19,12 @@ A_VALIDER="${SOUM[1]}"
 JSON='Content-Type: application/json'
 
 # Le dossier à rejeter est prêté à candidat1 pendant le test (puis rendu), pour vérifier ce que le candidat lit.
-SUB="$(echo "$CAND" | jq -Rr 'split(".")[1] | @base64d | fromjson | .sub')"
 ORIG="$($PSQL -c "SELECT candidat_id FROM candidature WHERE id='$A_REJETER'")"
 restaurer() { $PSQL -c "UPDATE candidature SET candidat_id='$ORIG' WHERE id='$A_REJETER'" >/dev/null; }
 trap 'restaurer; rm -rf "$TMP"' EXIT
-$PSQL -c "UPDATE candidature SET candidat_id='$SUB' WHERE id='$A_REJETER'" >/dev/null
+if [ -n "$PRETABLE" ]; then
+  $PSQL -c "UPDATE candidature SET candidat_id='$SUB' WHERE id='$A_REJETER'" >/dev/null
+fi
 echo "À rejeter : $A_REJETER ; à valider : $A_VALIDER ; brouillon : ${BROUILLON:-aucun}"
 
 etape "Accès"
@@ -31,8 +35,12 @@ appel "3. Dossier inconnu" 404 -X POST -H "$AG" "$GW/api/candidatures/00000000-0
 etape "Rejet"
 appel "4. Motif trop court" 400 -X POST -H "$AG" -H "$JSON" -d '{"motif":"court"}' "$GW/api/candidatures/$A_REJETER/rejet"
 appel "5. Rejet avec motif" 200 -X POST -H "$AG" -H "$JSON" -d '{"motif":"L acte de naissance fourni est illisible."}' "$GW/api/candidatures/$A_REJETER/rejet"
+if [ -n "$PRETABLE" ]; then
 appel "5b. Le candidat lit son dossier rejeté" 200 -H "$A" "$GW/api/candidatures/$A_REJETER"
 noter "5c. Le motif est visible du candidat" oui "$(jq -r 'if .motifRejet then "oui" else "non" end' "$TMP/rep.json")"
+else
+  echo "5b et 5c ignorés : aucun dossier SOUMISE prêtable à candidat1."
+fi
 appel "6. Rejeter deux fois" 409 -X POST -H "$AG" -H "$JSON" -d '{"motif":"L acte de naissance fourni est illisible."}' "$GW/api/candidatures/$A_REJETER/rejet"
 appel "7. Valider un dossier rejeté" 409 -X POST -H "$AG" "$GW/api/candidatures/$A_REJETER/validation"
 
