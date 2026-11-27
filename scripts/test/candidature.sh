@@ -14,7 +14,7 @@ fi
 CONCOURS="${1:-${OUVERTS[0]}}"
 FILIERE="${2:-$(premiere_filiere "$CONCOURS")}"
 echo "Concours testé : $CONCOURS (filière $FILIERE)"
-CORPS="{\"concoursId\":\"$CONCOURS\",\"filiereId\":\"$FILIERE\"}"
+CORPS="{\"concoursId\":\"$CONCOURS\",\"filiereId\":\"$FILIERE\",\"centreId\":\"$(premier_centre "$CONCOURS")\"}"
 
 etape "Sécurité"
 appel "1. Sans jeton" 401 "$GW/api/candidats/moi"
@@ -39,7 +39,7 @@ fi
 etape "Éligibilité (le profil est modifié puis remis en l'état)"
 CS="$(concours_avec_regle SERIE_BAC "${OUVERTS[@]}")"
 if [ -n "$CS" ]; then
-  CORPS_S="{\"concoursId\":\"$CS\",\"filiereId\":\"$(premiere_filiere "$CS")\"}"
+  CORPS_S="{\"concoursId\":\"$CS\",\"filiereId\":\"$(premiere_filiere "$CS")\",\"centreId\":\"$(premier_centre "$CS")\"}"
   curl -s -o /dev/null -X PUT -H "$A" -H 'Content-Type: application/json' -d "$(profil_json 2008-05-14 A)" "$GW/api/candidats/moi" || true
   appel "10. Série hors liste (409 si déjà candidat)" "422|409" -X POST -H "$A" -H 'Content-Type: application/json' -d "$CORPS_S" "$GW/api/candidatures"
 else
@@ -47,7 +47,7 @@ else
 fi
 CA="$(concours_avec_regle AGE "${OUVERTS[@]}")"
 if [ -n "$CA" ]; then
-  CORPS_A="{\"concoursId\":\"$CA\",\"filiereId\":\"$(premiere_filiere "$CA")\"}"
+  CORPS_A="{\"concoursId\":\"$CA\",\"filiereId\":\"$(premiere_filiere "$CA")\",\"centreId\":\"$(premier_centre "$CA")\"}"
   curl -s -o /dev/null -X PUT -H "$A" -H 'Content-Type: application/json' -d "$(profil_json 1990-01-01 C)" "$GW/api/candidats/moi" || true
   appel "11. Âge hors limites (409 si déjà candidat)" "422|409" -X POST -H "$A" -H 'Content-Type: application/json' -d "$CORPS_A" "$GW/api/candidatures"
 else

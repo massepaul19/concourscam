@@ -23,11 +23,13 @@ class CandidatureController {
     private final Depot depot;
     private final Acces acces;
     private final ClientConcours concours;
+    private final ClientCentre centres;
 
-    CandidatureController(Depot depot, Acces acces, ClientConcours concours) {
+    CandidatureController(Depot depot, Acces acces, ClientConcours concours, ClientCentre centres) {
         this.depot = depot;
         this.acces = acces;
         this.concours = concours;
+        this.centres = centres;
     }
 
     @PostMapping
@@ -37,11 +39,15 @@ class CandidatureController {
         new Validation()
                 .si(corps.concoursId() == null, "concoursId", "Obligatoire.")
                 .si(corps.filiereId() == null, "filiereId", "Obligatoire.")
+                .si(corps.centreId() == null, "centreId", "Obligatoire.")
                 .lever();
 
         ConcoursDistant c = concours.obtenir(corps.concoursId());
         FiliereDistante filiere = filiereOfferte(c, corps.filiereId());
         if (!inscriptionsOuvertes(c)) throw inscriptionsFermees();
+        if (!centres.ouvert(c.id(), corps.centreId())) {
+            throw ApiException.requeteInvalide("CENTRE_NON_OUVERT", "Ce centre n'est pas ouvert pour ce concours.");
+        }
         if (depot.existe(u.uuid(), c.id())) {
             throw ApiException.conflit("CANDIDATURE_EXISTANTE", "Vous avez déjà une candidature à ce concours.");
         }
@@ -52,6 +58,7 @@ class CandidatureController {
         UUID id;
         try {
             id = depot.creer(u.uuid(), c, filiere);
+            depot.fixerCentre(id, corps.centreId());
         } catch (DuplicateKeyException e) {
             throw ApiException.conflit("CANDIDATURE_EXISTANTE", "Vous avez déjà une candidature à ce concours.");
         }

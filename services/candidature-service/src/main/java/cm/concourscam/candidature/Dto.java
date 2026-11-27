@@ -30,7 +30,7 @@ final class Dto {
     public record Piece(UUID id, String type, String nomFichier, String typeMime, long taille,
                         OffsetDateTime dateAjout) {}
 
-    public record CandidatureCreation(UUID concoursId, UUID filiereId) {}
+    public record CandidatureCreation(UUID concoursId, UUID filiereId, UUID centreId) {}
 
     public record CandidatureModification(UUID filiereId) {}
 

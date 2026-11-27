@@ -3,6 +3,7 @@
 # Variables utiles : GW (adresse de la gateway), PW (mot de passe des comptes de test, demandé si absent).
 GW="${GW:-http://localhost:8090}"
 KC="${KC:-http://localhost:8180/realms/concourscam/protocol/openid-connect/token}"
+CTR="${CTR:-http://localhost:8087}"   # centre-service (route publique GET /api/centres)
 
 command -v jq >/dev/null || { echo "jq est requis : sudo apt install jq" >&2; exit 1; }
 
@@ -105,10 +106,15 @@ concours_avec_regle() {
   return 0
 }
 
+# premier_centre <concours> : identifiant du premier centre ouvert pour ce concours
+premier_centre() {
+  curl -s "$CTR/api/centres?concoursId=$1" | jq -r '.[0].id // empty'
+}
+
 # Affiche l'identifiant d'un brouillon du candidat. S'il n'en a pas, en crée un sur le premier
 # concours ouvert où il est éligible et n'a pas encore candidaté.
 obtenir_brouillon() {
-  local id c f code
+  local id c f code ctr
   id="$(curl -s -H "$A" "$GW/api/candidatures/moi" | jq -r '[.[]? | select(.statut=="BROUILLON")][0].id // empty')"
   if [ -n "$id" ]; then
     echo "$id"
@@ -117,8 +123,10 @@ obtenir_brouillon() {
   for c in $(concours_ouverts); do
     f="$(premiere_filiere "$c")"
     [ -n "$f" ] || continue
+    ctr="$(premier_centre "$c")"
+    [ -n "$ctr" ] || continue
     code="$(curl -s -o "$TMP/cree.json" -w '%{http_code}' -X POST -H "$A" -H 'Content-Type: application/json' \
-      -d "{\"concoursId\":\"$c\",\"filiereId\":\"$f\"}" "$GW/api/candidatures" || true)"
+      -d "{\"concoursId\":\"$c\",\"filiereId\":\"$f\",\"centreId\":\"$ctr\"}" "$GW/api/candidatures" || true)"
     if [ "$code" = "201" ]; then
       jq -r '.id' "$TMP/cree.json"
       return 0

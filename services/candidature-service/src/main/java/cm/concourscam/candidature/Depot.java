@@ -188,6 +188,11 @@ class Depot {
                 .param("id", id).update();
     }
 
+    void fixerCentre(UUID id, UUID centreId) {
+        jdbc.sql("UPDATE candidature SET centre_id = :centre WHERE id = :id")
+                .param("centre", centreId).param("id", id).update();
+    }
+
     // ---------- pièces ----------
 
     List<Piece> pieces(UUID candidatureId) {
