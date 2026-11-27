@@ -131,6 +131,14 @@ class CandidatureController {
         if (depot.soumettre(id) == 0) {
             throw ApiException.conflit("CANDIDATURE_NON_MODIFIABLE", "Cette candidature n'est plus modifiable.");
         }
+        Integer frais = c.concours().fraisInscription();
+        java.util.Map<String, Object> evt = PublicateurKafka.donnees(
+                "candidatureId", id, "numero", c.numero(), "candidatId", u.uuid(),
+                "concoursId", c.concours().id(), "etablissementId", c.concours().etablissement().id(),
+                "fraisInscription", frais == null ? 0 : frais, "telephone", profil.telephone(),
+                "email", profil.email() != null ? profil.email() : u.email());
+        if (evt.get("email") == null) evt.remove("email");
+        kafka.publier("candidature.soumise", id.toString(), evt);
         return depot.trouver(id).orElseThrow();
     }
 

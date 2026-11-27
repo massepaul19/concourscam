@@ -209,6 +209,12 @@ class Depot {
                 .param("id", id).query(DonneesEvenement.class).single();
     }
 
+    /** paiement.confirme : SOUMISE devient PAYEE. Renvoie 0 si le dossier n'est pas SOUMISE (message rejoué). */
+    int marquerPayee(UUID id) {
+        return jdbc.sql("UPDATE candidature SET statut = 'PAYEE' WHERE id = :id AND statut = 'SOUMISE'")
+                .param("id", id).update();
+    }
+
     java.time.OffsetDateTime dateDecision(UUID id) {
         return jdbc.sql("SELECT date_decision FROM candidature WHERE id = :id")
                 .param("id", id).query(java.time.OffsetDateTime.class).single();
