@@ -55,7 +55,7 @@ public class SecurityConfig {
 
     /** Les clés de Keycloak sont téléchargées au premier jeton reçu, pas au démarrage. */
     @Bean
-    JwtDecoder jwtDecoder(@Value("${paiement.jwk-set-uri:http://localhost:8180/realms/concourscam/protocol/openid-connect/certs}") String uri) {
+    JwtDecoder jwtDecoder(@Value("${deliberation.jwk-set-uri:http://localhost:8180/realms/concourscam/protocol/openid-connect/certs}") String uri) {
         return NimbusJwtDecoder.withJwkSetUri(uri).build();
     }
 
