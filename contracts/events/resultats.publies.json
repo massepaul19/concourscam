@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "resultats.publies",
+  "title": "resultats.publies",
+  "description": "Les résultats d'un concours viennent d'être publiés. Sujet Kafka : resultats.publies. Clé du message : concoursId. L'événement ne contient aucun résultat individuel.",
+  "x-publiePar": "resultat-service",
+  "x-ecoutePar": {
+    "notification-service": "Prévient tous les candidats du concours (envoi en lot)."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "resultats.publies" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["concoursId", "publieLe"],
+      "additionalProperties": false,
+      "properties": {
+        "concoursId": { "type": "string", "format": "uuid" },
+        "publieLe": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "9c8b7a66-5d4e-4f3a-b2c1-d0e9f8a7b6c5",
+      "type": "resultats.publies",
+      "version": 1,
+      "occurredAt": "2027-06-30T12:00:00+01:00",
+      "data": {
+        "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
+        "publieLe": "2027-06-30T12:00:00+01:00"
+      }
+    }
+  ]
+}

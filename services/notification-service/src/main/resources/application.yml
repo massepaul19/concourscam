@@ -1,0 +1,28 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: notification-service
+  data:
+    mongodb:
+      # Base MongoDB de développement, sans mot de passe (conteneur mongo-notification, port 27018).
+      uri: mongodb://localhost:27018/notification_db
+  jackson:
+    default-property-inclusion: non_null
+  # Provisoire : Kafka et RabbitMQ désactivés pour que le service démarre dès le premier jour.
+  # Quand tu implémentes les TODO 7 à 9, retire ces deux lignes et configure les adresses.
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "candidat.affecte",
+  "title": "candidat.affecte",
+  "description": "Un candidat vient d'être placé dans une salle d'examen (convocation). Sujet Kafka : candidat.affecte. Clé du message : candidatureId. Valeurs provisoires : le contenu exact dépend du travail de répartition de concours-service.",
+  "x-publiePar": "concours-service",
+  "x-ecoutePar": {
+    "notification-service": "Envoie la convocation (salle, place, date)."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "candidat.affecte" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["candidatureId", "numero", "candidatId", "concoursId", "salle", "numeroPlace", "dateEpreuve"],
+      "additionalProperties": false,
+      "properties": {
+        "candidatureId": { "type": "string", "format": "uuid" },
+        "numero": { "type": "string", "examples": ["CC-2027-000001"] },
+        "candidatId": { "type": "string", "format": "uuid" },
+        "concoursId": { "type": "string", "format": "uuid" },
+        "salle": { "type": "string", "description": "Nom de la salle.", "examples": ["Amphi 200, bloc B"] },
+        "numeroPlace": { "type": "integer", "minimum": 1, "examples": [37] },
+        "dateEpreuve": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "5a1e9b44-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
+      "type": "candidat.affecte",
+      "version": 1,
+      "occurredAt": "2027-04-01T08:00:00+01:00",
+      "data": {
+        "candidatureId": "7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11",
+        "numero": "CC-2027-000001",
+        "candidatId": "0a304cdc-1b7e-4e0a-8d0f-2c6b9e4a7f10",
+        "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
+        "salle": "Amphi 200, bloc B",
+        "numeroPlace": 37,
+        "dateEpreuve": "2027-04-20T08:00:00+01:00"
+      }
+    }
+  ]
+}

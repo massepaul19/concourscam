@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "dossier.valide",
+  "title": "dossier.valide",
+  "description": "Un agent a validé le dossier d'un candidat. Sujet Kafka : dossier.valide. Clé du message : candidatureId.",
+  "x-publiePar": "candidature-service",
+  "x-ecoutePar": {
+    "notification-service": "Prévient le candidat que son dossier est validé.",
+    "concours-service": "Prend le candidat en compte pour la répartition en salles (à confirmer, voir description-structure.md)."
+  },
+  "type": "object",
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "dossier.valide" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "required": ["candidatureId", "numero", "candidatId", "concoursId"],
+      "additionalProperties": false,
+      "properties": {
+        "candidatureId": { "type": "string", "format": "uuid" },
+        "numero": { "type": "string", "examples": ["CC-2027-000001"] },
+        "candidatId": { "type": "string", "format": "uuid" },
+        "concoursId": { "type": "string", "format": "uuid" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "0f6d1c20-3b7a-4a55-8e6f-9d1a2b3c4d5e",
+      "type": "dossier.valide",
+      "version": 1,
+      "occurredAt": "2027-03-20T09:00:00+01:00",
+      "data": {
+        "candidatureId": "7c1b0c52-5b1e-4d52-9a7e-3a8d0c6f2b11",
+        "numero": "CC-2027-000001",
+        "candidatId": "0a304cdc-1b7e-4e0a-8d0f-2c6b9e4a7f10",
+        "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422"
+      }
+    }
+  ]
+}

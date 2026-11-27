@@ -1,0 +1,282 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - notification-service
+  version: 1.0.0
+  description: |
+    Envoi des SMS et e-mails aux candidats, et historique des messages. En
+    développement et en test, l'envoi de SMS est remplacé par un simulateur
+    (`SmsSimulator`) qui écrit le message dans les logs.
+
+    **Périmètre de cette version** : itérations 4 (notifications) et 7 (SMS en lot).
+
+    **Conventions communes** (URL, authentification, erreurs, pagination,
+    formats) : voir `contracts/README.md`.
+
+    **Principe** : presque tout le travail se fait sans route. Le service écoute
+    des événements Kafka et envoie un message. Les routes ne servent qu'à lire
+    l'historique et à lancer des envois en lot.
+
+    **Contact des candidats** : l'événement `candidature.soumise` transporte le
+    téléphone (et l'e-mail s'il existe). Le service les garde dans sa propre
+    base et les réutilise pour tous les messages suivants. Les routes ne
+    renvoient jamais un numéro complet (`+2376****0000`).
+
+    **Événements écoutés** : `candidature.soumise`, `paiement.confirme`,
+    `dossier.valide`, `candidat.affecte`, `resultats.publies`
+    (voir `contracts/events/`). Ce service ne publie aucun événement.
+
+    **Envoi en lot** : `POST /api/notifications/lots` répond `202` tout de
+    suite. Le travail passe par une file RabbitMQ, un message à la fois.
+
+    **Visibilité** : un candidat ne voit que ses propres notifications. Un
+    agent voit celles des concours de son établissement.
+
+    **Valeurs provisoires** : texte des messages, longueur maximale d'un SMS
+    (160 caractères) et règles du simulateur (numéro en 00 : échec) sont à
+    valider avec le métier.
+servers:
+  - url: http://localhost:8090
+    description: Gateway, environnement de développement (vraie API)
+  - url: http://localhost:4010
+    description: Simulation de l'API (Prism), sans backend
+security:
+  - bearerAuth: []
+tags:
+  - name: Notifications
+    description: Historique des messages envoyés
+  - name: Lots
+    description: Envois groupés (convocations, annonces)
+paths:
+  /api/notifications/moi:
+    get:
+      tags: [Notifications]
+      operationId: mesNotifications
+      summary: Mes notifications
+      description: |
+        **Accès : candidat.** Messages envoyés au candidat connecté, les plus
+        récents d'abord.
+      x-roles: [candidat]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+      responses:
+        '200':
+          description: Liste paginée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeNotifications'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      operationId: listerNotifications
+      summary: Lister les notifications
+      description: |
+        **Accès : agent.** Notifications des concours de son établissement.
+      x-roles: [agent]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Taille'
+        - name: canal
+          in: query
+          schema:
+            $ref: '#/components/schemas/Canal'
+        - name: statut
+          in: query
+          schema:
+            $ref: '#/components/schemas/StatutNotification'
+        - name: candidatureId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Liste paginée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeNotifications'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/notifications/lots:
+    post:
+      tags: [Lots]
+      operationId: lancerLot
+      summary: Lancer un envoi en lot
+      description: |
+        **Accès : agent.** Envoie un SMS à tous les candidats d'un concours de
+        son établissement. Réponse immédiate `202` ; l'envoi se fait en
+        arrière-plan. Suivre l'avancement avec `GET /api/notifications/lots/{id}`.
+      x-roles: [agent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LotRequete'
+      responses:
+        '202':
+          description: Lot accepté, envoi en cours.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lot'
+        '400':
+          $ref: './common.yaml#/components/responses/RequeteInvalide'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+  /api/notifications/lots/{id}:
+    get:
+      tags: [Lots]
+      operationId: lireLot
+      summary: Suivre un lot
+      description: '**Accès : agent.** Avancement d''un envoi en lot.'
+      x-roles: [agent]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Le lot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lot'
+        '401':
+          $ref: './common.yaml#/components/responses/NonAuthentifie'
+        '403':
+          $ref: './common.yaml#/components/responses/AccesRefuse'
+        '404':
+          $ref: './common.yaml#/components/responses/Introuvable'
+        '500':
+          $ref: './common.yaml#/components/responses/ErreurInterne'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès obtenu auprès de Keycloak.
+  schemas:
+    Canal:
+      type: string
+      enum: [SMS, EMAIL]
+    TypeNotification:
+      type: string
+      enum: [ACCUSE_RECEPTION, PAIEMENT_CONFIRME, DOSSIER_VALIDE, CONVOCATION, RESULTATS, ANNONCE]
+    StatutNotification:
+      type: string
+      description: '`EN_ATTENTE`, puis `ENVOYE` ou `ECHEC` (états définitifs).'
+      enum: [EN_ATTENTE, ENVOYE, ECHEC]
+    Notification:
+      type: object
+      required: [id, candidatureId, canal, type, statut, destinataire, message, creeLe]
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidatureId:
+          type: string
+          format: uuid
+        canal:
+          $ref: '#/components/schemas/Canal'
+        type:
+          $ref: '#/components/schemas/TypeNotification'
+        statut:
+          $ref: '#/components/schemas/StatutNotification'
+        destinataire:
+          type: string
+          description: Numéro masqué (`+2376****0000`) ou e-mail.
+          example: '+2376****0000'
+        message:
+          type: string
+          example: 'ConcoursCam : votre candidature CC-2027-000001 est bien reçue.'
+        creeLe:
+          type: string
+          format: date-time
+        envoyeLe:
+          type: string
+          format: date-time
+          description: Absent tant que le message n'est pas parti.
+    ListeNotifications:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/Page'
+        - type: object
+          required: [contenu]
+          properties:
+            contenu:
+              type: array
+              items:
+                $ref: '#/components/schemas/Notification'
+    LotRequete:
+      type: object
+      required: [concoursId, type]
+      additionalProperties: false
+      properties:
+        concoursId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: >-
+            `CONVOCATION` et `RESULTATS` utilisent le texte prévu par le
+            service. `ANNONCE` exige `message`.
+          enum: [CONVOCATION, RESULTATS, ANNONCE]
+        message:
+          type: string
+          maxLength: 160
+          description: Texte libre, obligatoire seulement pour `ANNONCE`.
+    StatutLot:
+      type: string
+      enum: [EN_COURS, TERMINE]
+    Lot:
+      type: object
+      required: [id, concoursId, type, statut, total, envoyes, echecs, creeLe]
+      properties:
+        id:
+          type: string
+          format: uuid
+        concoursId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [CONVOCATION, RESULTATS, ANNONCE]
+        statut:
+          $ref: '#/components/schemas/StatutLot'
+        total:
+          type: integer
+          minimum: 0
+          description: Nombre de messages à envoyer.
+        envoyes:
+          type: integer
+          minimum: 0
+        echecs:
+          type: integer
+          minimum: 0
+        creeLe:
+          type: string
+          format: date-time
