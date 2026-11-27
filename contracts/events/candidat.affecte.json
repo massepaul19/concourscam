@@ -2,10 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "candidat.affecte",
   "title": "candidat.affecte",
-  "description": "Un candidat vient d'être placé dans une salle d'examen (convocation). Sujet Kafka : candidat.affecte. Clé du message : candidatureId. Valeurs provisoires : le contenu exact dépend du travail de répartition de concours-service.",
-  "x-publiePar": "concours-service",
+  "description": "Un candidat vient d'être placé dans une salle d'examen (convocation). Sujet Kafka : candidat.affecte. Clé du message : candidatureId. Valeurs provisoires : le contenu exact dépend du travail de répartition de centre-service.",
+  "x-publiePar": "centre-service",
   "x-ecoutePar": {
-    "notification-service": "Envoie la convocation (salle, place, date)."
+    "notification-service": "Envoie la convocation (salle, place, date).",
+    "deliberation-service": "Connaît les candidats placés.",
+    "document-service": "Génère la convocation PDF avec QR code."
   },
   "type": "object",
   "required": ["eventId", "type", "version", "occurredAt", "data"],
@@ -16,13 +18,14 @@
     "occurredAt": { "type": "string", "format": "date-time" },
     "data": {
       "type": "object",
-      "required": ["candidatureId", "numero", "candidatId", "concoursId", "salle", "numeroPlace", "dateEpreuve"],
+      "required": ["candidatureId", "numero", "candidatId", "concoursId", "centre", "salle", "numeroPlace", "dateEpreuve"],
       "additionalProperties": false,
       "properties": {
         "candidatureId": { "type": "string", "format": "uuid" },
         "numero": { "type": "string", "examples": ["CC-2027-000001"] },
         "candidatId": { "type": "string", "format": "uuid" },
         "concoursId": { "type": "string", "format": "uuid" },
+        "centre": { "type": "string", "description": "Nom du centre.", "examples": ["Lycée de Biyem-Assi"] },
         "salle": { "type": "string", "description": "Nom de la salle.", "examples": ["Amphi 200, bloc B"] },
         "numeroPlace": { "type": "integer", "minimum": 1, "examples": [37] },
         "dateEpreuve": { "type": "string", "format": "date-time" }
@@ -40,6 +43,7 @@
         "numero": "CC-2027-000001",
         "candidatId": "0a304cdc-1b7e-4e0a-8d0f-2c6b9e4a7f10",
         "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
+        "centre": "Lycée de Biyem-Assi",
         "salle": "Amphi 200, bloc B",
         "numeroPlace": 37,
         "dateEpreuve": "2027-04-20T08:00:00+01:00"

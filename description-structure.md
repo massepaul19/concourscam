@@ -50,7 +50,7 @@ concourscam/
 
 ---
 
-## 3. Les 15 conteneurs
+## 3. Les 17 conteneurs
 
 Un conteneur n'est **pas un fichier** : c'est une instance en cours d'exécution, créée à partir d'une image.
 Le dépôt contient seulement les « recettes » pour les construire et les lancer.
@@ -287,7 +287,7 @@ Les devs front peuvent travailler contre les simulations avant que le backend so
 | `base/<postgresql, redis, minio, mongodb, kafka, rabbitmq>/` | `statefulset.yaml` (avec volume) et `service.yaml` |
 | `base/<keycloak, gateway, web>/` | `deployment.yaml` et `service.yaml` |
 | `base/services/<service>/` | `deployment.yaml` et `service.yaml` ; `resultat-service` a en plus `hpa.yaml` (mise à l'échelle automatique) |
-| `optional/clamav/` | Antivirus, hors des 15 conteneurs |
+| `optional/clamav/` | Antivirus, hors des 17 conteneurs |
 | `overlays/dev`, `test`, `prod` | Écarts par environnement (ressources, répliques, domaines, TLS en prod) |
 
 Déploiement : `kubectl apply -k k8s/overlays/<environnement>`.

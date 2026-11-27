@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: ConcoursCam - centre-service
+  version: 1.0.0
+  description: |
+    Centres d'examen, salles et capacités, répartition automatique des candidats
+    (par le centre choisi, puis par salle) et présences. Itération 5.
+    Conventions communes : voir `contracts/README.md`.
+    La répartition porte sur les dossiers validés (événement `dossier.valide`)
+    et publie `candidat.affecte` pour chaque candidat placé.
+    Valeurs provisoires : le QR code contient le `candidatureId` ; salles remplies
+    dans l'ordre de leur nom, candidats dans l'ordre de leur numéro.
+servers:
+  - {url: 'http://localhost:8090', description: Gateway}
+  - {url: 'http://localhost:4010', description: Simulation Prism}
+security:
+  - bearerAuth: []
+tags:
+  - {name: Centres}
+  - {name: Répartition}
+  - {name: Présences}
+paths:
+  /api/centres:
+    get:
+      tags: [Centres]
+      operationId: listerCentres
+      summary: Lister les centres
+      description: 'Accès : public. Avec concoursId, seulement les centres ouverts pour ce concours.'
+      security: []
+      parameters:
+        - {name: concoursId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Les centres, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Centre'}}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+    post:
+      tags: [Centres]
+      operationId: creerCentre
+      summary: Créer un centre
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CentreRequete'}}}}
+      responses:
+        '201': {description: Créé, content: {application/json: {schema: {$ref: '#/components/schemas/Centre'}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/centres/{centreId}:
+    parameters:
+      - {$ref: '#/components/parameters/CentreId'}
+    put:
+      tags: [Centres]
+      operationId: modifierCentre
+      summary: Modifier un centre
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CentreRequete'}}}}
+      responses:
+        '200': {description: Modifié, content: {application/json: {schema: {$ref: '#/components/schemas/Centre'}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+    delete:
+      tags: [Centres]
+      operationId: supprimerCentre
+      summary: Supprimer un centre
+      description: '409 CENTRE_UTILISE si des candidats y sont affectés.'
+      x-roles: [agent]
+      responses:
+        '204': {description: Supprimé}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/centres/{centreId}/salles:
+    parameters:
+      - {$ref: '#/components/parameters/CentreId'}
+    get:
+      tags: [Centres]
+      operationId: listerSalles
+      summary: Lister les salles d'un centre
+      x-roles: [agent, surveillant]
+      responses:
+        '200': {description: Les salles, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Salle'}}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+    post:
+      tags: [Centres]
+      operationId: creerSalle
+      summary: Créer une salle
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SalleRequete'}}}}
+      responses:
+        '201': {description: Créée, content: {application/json: {schema: {$ref: '#/components/schemas/Salle'}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/centres/{centreId}/salles/{salleId}:
+    parameters:
+      - {$ref: '#/components/parameters/CentreId'}
+      - {$ref: '#/components/parameters/SalleId'}
+    put:
+      tags: [Centres]
+      operationId: modifierSalle
+      summary: Modifier une salle
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SalleRequete'}}}}
+      responses:
+        '200': {description: Modifiée, content: {application/json: {schema: {$ref: '#/components/schemas/Salle'}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+    delete:
+      tags: [Centres]
+      operationId: supprimerSalle
+      summary: Supprimer une salle
+      x-roles: [agent]
+      responses:
+        '204': {description: Supprimée}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/centres/concours/{concoursId}/ouverts:
+    parameters:
+      - {$ref: '#/components/parameters/ConcoursId'}
+    put:
+      tags: [Centres]
+      operationId: fixerCentresOuverts
+      summary: Fixer les centres ouverts pour un concours
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {type: array, minItems: 1, items: {type: string, format: uuid}}}}}
+      responses:
+        '204': {description: Enregistré}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+  /api/centres/concours/{concoursId}/repartition:
+    parameters:
+      - {$ref: '#/components/parameters/ConcoursId'}
+    post:
+      tags: [Répartition]
+      operationId: repartir
+      summary: Répartir les candidats validés
+      description: '409 CAPACITE_INSUFFISANTE (rien n''est affecté). Relancer ne place que les nouveaux validés, sans déplacer les autres.'
+      x-roles: [agent]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [dateEpreuve], properties: {dateEpreuve: {type: string, format: date-time}}}}}}
+      responses:
+        '200': {description: Résumé, content: {application/json: {schema: {type: object, required: [affectes, dejaAffectes], properties: {affectes: {type: integer}, dejaAffectes: {type: integer}}}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+  /api/centres/concours/{concoursId}/affectations:
+    parameters:
+      - {$ref: '#/components/parameters/ConcoursId'}
+    get:
+      tags: [Répartition]
+      operationId: listerAffectations
+      summary: Lister les affectations d'un concours
+      x-roles: [agent]
+      parameters:
+        - {$ref: './common.yaml#/components/parameters/Page'}
+        - {$ref: './common.yaml#/components/parameters/Taille'}
+      responses:
+        '200': {description: Liste paginée, content: {application/json: {schema: {$ref: '#/components/schemas/PageAffectations'}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+  /api/centres/affectations/moi:
+    get:
+      tags: [Répartition]
+      operationId: mesAffectations
+      summary: Mes affectations
+      x-roles: [candidat]
+      responses:
+        '200': {description: Les affectations du candidat, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Affectation'}}}}}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+  /api/centres/presences:
+    post:
+      tags: [Présences]
+      operationId: enregistrerPresence
+      summary: Enregistrer une présence (scan du QR code)
+      description: '404 si le candidat n''a pas d''affectation. 409 PRESENCE_DEJA_ENREGISTREE.'
+      x-roles: [surveillant]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [candidatureId], properties: {candidatureId: {type: string, format: uuid}}}}}}
+      responses:
+        '201': {description: Présence enregistrée, content: {application/json: {schema: {$ref: '#/components/schemas/Affectation'}}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
+        '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+        '409': {$ref: './common.yaml#/components/responses/Conflit'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    CentreId: {name: centreId, in: path, required: true, schema: {type: string, format: uuid}}
+    SalleId: {name: salleId, in: path, required: true, schema: {type: string, format: uuid}}
+    ConcoursId: {name: concoursId, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    CentreRequete:
+      type: object
+      required: [nom, ville]
+      properties:
+        nom: {type: string, minLength: 2, maxLength: 120, example: Lycée de Biyem-Assi}
+        ville: {type: string, minLength: 2, maxLength: 80, example: Yaoundé}
+        adresse: {type: string, maxLength: 200}
+    Centre:
+      allOf:
+        - {$ref: '#/components/schemas/CentreRequete'}
+        - {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+    SalleRequete:
+      type: object
+      required: [nom, capacite]
+      properties:
+        nom: {type: string, minLength: 1, maxLength: 80, example: 'Amphi 200, bloc B'}
+        capacite: {type: integer, minimum: 1, maximum: 2000, example: 200}
+    Salle:
+      allOf:
+        - {$ref: '#/components/schemas/SalleRequete'}
+        - {type: object, required: [id, centreId], properties: {id: {type: string, format: uuid}, centreId: {type: string, format: uuid}}}
+    Affectation:
+      type: object
+      required: [candidatureId, numero, concoursId, centre, salle, numeroPlace, dateEpreuve, present]
+      properties:
+        candidatureId: {type: string, format: uuid}
+        numero: {type: string, example: CC-2027-000001}
+        concoursId: {type: string, format: uuid}
+        centre: {type: string}
+        salle: {type: string}
+        numeroPlace: {type: integer, minimum: 1}
+        dateEpreuve: {type: string, format: date-time}
+        present: {type: boolean}
+    PageAffectations:
+      allOf:
+        - {$ref: './common.yaml#/components/schemas/Page'}
+        - {type: object, required: [content], properties: {content: {type: array, items: {$ref: '#/components/schemas/Affectation'}}}}

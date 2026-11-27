@@ -24,7 +24,7 @@ Le projet part de problèmes réels : files d'attente pour déposer les dossiers
 
 ## 2. Architecture
 
-Architecture en **microservices**, ramenée à **15 conteneurs** : une gateway, six services métier, et l'infrastructure.
+Architecture en **microservices**, ramenée à **17 conteneurs** : une gateway, huit services métier, et l'infrastructure.
 
 | Conteneur | Rôle |
 |---|---|
@@ -112,7 +112,7 @@ Description détaillée de chaque dossier et fichier : **[description-structure.
 | Flutter | stable | Mobile |
 | Bruno ou Postman | | Tester les API (collection dans `api-tests/bruno/`) |
 
-Mémoire conseillée : 8 Go de RAM libres pour lancer les 15 conteneurs.
+Mémoire conseillée : 8 Go de RAM libres pour lancer les 17 conteneurs.
 
 ---
 
@@ -223,7 +223,7 @@ Les clients (web, mobile) n'appellent que la gateway. Les ports des services ser
 
 ## 9. Avancement
 
-- [x] Architecture décidée (15 conteneurs, Kubernetes)
+- [x] Architecture décidée (17 conteneurs, Kubernetes)
 - [x] Arborescence du dépôt créée
 - [x] Description de la structure (`description-structure.md`)
 - [x] README (ce document)

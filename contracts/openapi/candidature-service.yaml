@@ -806,7 +806,7 @@ components:
 
     CandidatureCreation:
       type: object
-      required: [concoursId, filiereId]
+      required: [concoursId, filiereId, centreId]
       properties:
         concoursId:
           type: string
@@ -815,9 +815,14 @@ components:
           type: string
           format: uuid
           description: Une des filières offertes par le concours.
+        centreId:
+          type: string
+          format: uuid
+          description: Centre d'examen choisi par le candidat, parmi les centres ouverts pour ce concours (centre-service).
       example:
         concoursId: c0a8e3d1-5f42-4b9e-a7c6-1d8e2f3a4b50
         filiereId: 7b1d4e90-2c35-4f6a-8e13-9a4c6d2f1b57
+        centreId: c3e1a7d4-6b2f-4a9e-8d10-5f7b2c9e0a63
 
     CandidatureModification:
       type: object
