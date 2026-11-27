@@ -31,7 +31,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // TODO : ouvrir ici les routes publiques prévues par le contrat (security: [])
+                        .requestMatchers(HttpMethod.GET, "/api/resultats/concours/*/candidats/*",
+                                "/api/resultats/concours/*/liste-officielle").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(convertisseur())))
                 .build();

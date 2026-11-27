@@ -1,45 +1,65 @@
 package cm.concourscam.resultat;
 
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Consultation et publication des résultats. Contrat : contracts/openapi/resultat-service.yaml
- * (vérifier les verbes HTTP dans le contrat). Les routes pas encore faites répondent 501.
- * TODO 8 (moyen) : mettre en cache Redis les consultations, et vider le cache à la publication.
- */
+/** Consultation et publication des résultats. Contrat : contracts/openapi/resultat-service.yaml. */
 @RestController
 @RequestMapping("/api/resultats")
 public class ResultatController {
 
-    private static ResponseStatusException pasFait() {
-        return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
+    private final Depot depot;
+
+    ResultatController(Depot depot) {
+        this.depot = depot;
     }
 
-    /**
-     * TODO 3 (moyen) : résultat d'un candidat par concours et numéro. Route publique (security: [] dans le contrat) :
-     * l'ouvrir aussi dans SecurityConfig. Visible seulement après la publication ; ne montrer que le numéro demandé.
-     */
+    /** Public. Avant la publication ou pour un numéro inconnu, la réponse est la même : rien n'est révélé. */
     @GetMapping("/concours/{concoursId}/candidats/{numero}")
-    public Object consulter(@PathVariable("concoursId") UUID concoursId, @PathVariable("numero") String numero) { throw pasFait(); }
+    ResponseEntity<Depot.Resultat> consulter(@PathVariable("concoursId") UUID concoursId,
+                                             @PathVariable("numero") String numero) {
+        boolean publie = depot.publication(concoursId).map(p -> "PUBLIE".equals(p.statut())).orElse(false);
+        Depot.Resultat r = publie ? depot.resultat(concoursId, numero).orElse(null) : null;
+        if (r == null) {
+            throw new ApiException(404, "RESULTAT_INTROUVABLE", "Résultat introuvable",
+                    "Aucun résultat ne correspond à ce numéro.", null);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(60, java.util.concurrent.TimeUnit.SECONDS).cachePublic())
+                .body(r);
+    }
 
-    /** TODO 4 (moyen) : liste des résultats d'un concours, paginée (paramètres page et taille, voir common.yaml). */
     @GetMapping("/concours/{concoursId}")
-    public Object lister(@PathVariable("concoursId") UUID concoursId,
-                         @RequestParam(name = "page", defaultValue = "0") int page,
-                         @RequestParam(name = "taille", defaultValue = "20") int taille) { throw pasFait(); }
+    Depot.Publication etat(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exiger("agent");
+        return depot.publication(concoursId)
+                .orElse(new Depot.Publication(concoursId, "NON_DISPONIBLE", null, null));
+    }
 
-    /** TODO 5 (moyen) : publier les résultats (rôle indiqué dans le contrat). Publie l'événement resultats.publies. */
     @PostMapping("/concours/{concoursId}/publication")
-    public Object publier(@PathVariable("concoursId") UUID concoursId) { throw pasFait(); }
+    Depot.Publication publier(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exiger("agent");
+        return depot.publier(concoursId).orElseThrow(() -> {
+            boolean dejaPublie = depot.publication(concoursId).map(p -> "PUBLIE".equals(p.statut())).orElse(false);
+            return dejaPublie
+                    ? ApiException.conflit("DEJA_PUBLIES", "Les résultats de ce concours sont déjà publiés.")
+                    : ApiException.conflit("RESULTATS_NON_PRETS", "Les résultats de ce concours ne sont pas prêts.");
+        });
+        // TODO : publier resultats.publies (clé concoursId) quand le publicateur Kafka sera repris.
+    }
 
-    /** TODO 6 (difficile) : liste officielle en PDF (PDFBox est déjà dans pom.xml). */
+    /** À faire : PDF avec PDFBox. */
     @GetMapping("/concours/{concoursId}/liste-officielle")
-    public Object listeOfficielle(@PathVariable("concoursId") UUID concoursId) { throw pasFait(); }
+    Object listeOfficielle(@PathVariable("concoursId") UUID concoursId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
+    }
 
-    /** TODO 7 (moyen) : export Excel (POI est déjà dans pom.xml). */
+    /** À faire : Excel avec POI. */
     @GetMapping("/concours/{concoursId}/export")
-    public Object exporter(@PathVariable("concoursId") UUID concoursId) { throw pasFait(); }
+    Object exporter(@PathVariable("concoursId") UUID concoursId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "À faire");
+    }
 }
