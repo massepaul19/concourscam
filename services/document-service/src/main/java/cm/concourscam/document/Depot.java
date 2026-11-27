@@ -53,7 +53,7 @@ class Depot {
     /** Pour un type autre que AUTRE, remplace l'ancienne pièce et renvoie son identifiant. */
     @Transactional
     Optional<UUID> ajouter(ClientCandidature.Dossier d, UUID pieceId, String type, String nomFichier,
-                           String typeMime, long taille, String empreinte) {
+                           String typeMime, long taille, String empreinte, boolean normalisee) {
         Optional<UUID> ancienne = Optional.empty();
         if (!"AUTRE".equals(type)) {
             ancienne = jdbc.sql("DELETE FROM piece WHERE candidature_id = :c AND type = :t RETURNING id")
@@ -61,13 +61,13 @@ class Depot {
         }
         jdbc.sql("""
                 INSERT INTO piece (id, candidature_id, candidat_id, concours_id, etablissement_id, numero,
-                                   type, nom_fichier, type_mime, taille, empreinte)
-                VALUES (:id, :c, :candidat, :concours, :etab, :numero, :type, :nom, :mime, :taille, :empreinte)
+                                   type, nom_fichier, type_mime, taille, empreinte, normalisee)
+                VALUES (:id, :c, :candidat, :concours, :etab, :numero, :type, :nom, :mime, :taille, :empreinte, :normalisee)
                 """)
                 .param("id", pieceId).param("c", d.id()).param("candidat", d.candidat().id())
                 .param("concours", d.concours().id()).param("etab", d.concours().etablissement().id())
                 .param("numero", d.numero()).param("type", type).param("nom", nomFichier)
-                .param("mime", typeMime).param("taille", taille).param("empreinte", empreinte)
+                .param("mime", typeMime).param("taille", taille).param("empreinte", empreinte).param("normalisee", normalisee)
                 .update();
         return ancienne;
     }

@@ -63,14 +63,20 @@ public class PieceController {
         if ("AUTRE".equals(type) && depot.compter(candidatureId, type) >= MAX_AUTRES) {
             throw ApiException.requeteInvalide("TROP_DE_PIECES", "Cinq pièces de type AUTRE au maximum.");
         }
-        // TODO 4 : normaliser la photo d'identité.
+        if ("PHOTO_IDENTITE".equals(type)) {
+            if (!mime.startsWith("image/")) {
+                throw ApiException.requeteInvalide("PHOTO_INUTILISABLE", "La photo doit être une image JPEG ou PNG.");
+            }
+            donnees = NormalisateurPhoto.normaliser(donnees);
+            mime = "image/jpeg";
+        }
 
         UUID pieceId = UUID.randomUUID();
         stockage.enregistrer(Stockage.cle(candidatureId, pieceId), donnees, mime);
         Optional<UUID> ancienne;
         try {
             ancienne = depot.ajouter(d, pieceId, type, nomSur(fichier.getOriginalFilename()), mime,
-                    donnees.length, empreinte(donnees));
+                    donnees.length, empreinte(donnees), "PHOTO_IDENTITE".equals(type));
         } catch (RuntimeException e) {
             stockage.supprimer(Stockage.cle(candidatureId, pieceId));
             throw e;

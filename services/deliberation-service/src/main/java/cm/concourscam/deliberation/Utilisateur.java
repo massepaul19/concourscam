@@ -27,6 +27,11 @@ record Utilisateur(UUID uuid, Set<String> roles, String etablissementId, String 
 
     boolean estAgent() { return roles.contains("agent"); }
 
+    void exigerUn(String... requis) {
+        for (String r : requis) if (roles.contains(r)) return;
+        throw ApiException.refuse("Cette action est réservée aux rôles : " + String.join(", ", requis) + ".");
+    }
+
     void exiger(String role) {
         if (!roles.contains(role)) throw ApiException.refuse("Cette action est réservée au rôle " + role + ".");
     }

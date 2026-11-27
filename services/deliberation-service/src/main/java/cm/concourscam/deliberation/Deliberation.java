@@ -16,14 +16,23 @@ public class Deliberation {
 
     public Deliberation(UUID concoursId) { this.concoursId = concoursId; }
 
-    // TODO 3 (facile) : interdit si CLOTUREE, sinon CALCULEE et date
     public void marquerCalculee() {
-        throw new UnsupportedOperationException("TODO 3");
+        if (statut == StatutDeliberation.CLOTUREE) {
+            throw ApiException.conflit("DELIBERATION_CLOTUREE", "La délibération est clôturée.");
+        }
+        statut = StatutDeliberation.CALCULEE;
+        calculeLe = Instant.now();
     }
 
-    // TODO 3 : seulement depuis CALCULEE, sinon erreur du contrat
     public void cloturer() {
-        throw new UnsupportedOperationException("TODO 3");
+        if (statut == StatutDeliberation.CLOTUREE) {
+            throw ApiException.conflit("DELIBERATION_CLOTUREE", "La délibération est déjà clôturée.");
+        }
+        if (statut != StatutDeliberation.CALCULEE) {
+            throw ApiException.conflit("CALCUL_NON_FAIT", "Le calcul n'a pas été fait.");
+        }
+        statut = StatutDeliberation.CLOTUREE;
+        clotureeLe = Instant.now();
     }
 
     public UUID getConcoursId() { return concoursId; }

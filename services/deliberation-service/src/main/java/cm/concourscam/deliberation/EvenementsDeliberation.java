@@ -1,15 +1,19 @@
 package cm.concourscam.deliberation;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class EvenementsDeliberation {
-    // TODO 13a (moyen) : écouter candidature.soumise et remplir CandidatureConnue.
-    // Un même événement reçu deux fois ne doit rien casser.
 
-    // TODO 13b (moyen) : publier deliberation.cloturee, une seule fois par concours,
-    // en suivant contracts/events/deliberation.cloturee.json.
-    public void publierCloture(Deliberation deliberation) {
-        throw new UnsupportedOperationException("TODO 13b");
+    private static final Logger LOG = LoggerFactory.getLogger(EvenementsDeliberation.class);
+
+    // TODO 13a (reporté avec Kafka) : écouter candidature.soumise et remplir CandidatureConnue.
+    // En attendant : scripts/test/charger-candidatures-connues.sh
+
+    // TODO 13b (reporté avec Kafka) : publier deliberation.cloturee (contracts/events/deliberation.cloturee.json).
+    public void publierCloture(Deliberation d, long admis, long listeAttente, long refuses) {
+        LOG.info("Kafka désactivé : deliberation.cloturee non publié (concours {})", d.getConcoursId());
     }
 }

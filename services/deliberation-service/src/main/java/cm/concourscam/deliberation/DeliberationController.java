@@ -1,51 +1,161 @@
 package cm.concourscam.deliberation;
 
-import jakarta.validation.Valid;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/deliberations/concours/{concoursId}")
 public class DeliberationController {
 
-    private static ResponseEntity<Object> pasEncoreFait() {
-        return ResponseEntity.status(501).build();
+    private final QuotaRepository quotas;
+    private final DeliberationRepository deliberations;
+    private final ResultatCandidatRepository resultats;
+    private final CalculClassement calcul;
+    private final EvenementsDeliberation evenements;
+
+    DeliberationController(QuotaRepository quotas, DeliberationRepository deliberations,
+                           ResultatCandidatRepository resultats, CalculClassement calcul,
+                           EvenementsDeliberation evenements) {
+        this.quotas = quotas;
+        this.deliberations = deliberations;
+        this.resultats = resultats;
+        this.calcul = calcul;
+        this.evenements = evenements;
     }
 
-    // TODO 5 : rôles agent, president_jury
+    private static Dto.DeliberationReponse reponse(Deliberation d) {
+        return new Dto.DeliberationReponse(d.getConcoursId(), d.getStatut(), d.getCalculeLe(), d.getClotureeLe());
+    }
+
+    private static int compter(List<ResultatCandidat> l, Decision decision) {
+        return (int) l.stream().filter(r -> r.getDecision() == decision).count();
+    }
+
+    private Pagination.PageReponse<Dto.LigneClassement> lignes(UUID concoursId, UUID filiereId, Decision decision,
+                                                              int page, int size) {
+        Pageable p = PageRequest.of(page, size, Sort.by("filiereId", "rang"));
+        Page<ResultatCandidat> r;
+        if (filiereId != null && decision != null) {
+            r = resultats.findByConcoursIdAndFiliereIdAndDecision(concoursId, filiereId, decision, p);
+        } else if (filiereId != null) {
+            r = resultats.findByConcoursIdAndFiliereId(concoursId, filiereId, p);
+        } else if (decision != null) {
+            r = resultats.findByConcoursIdAndDecision(concoursId, decision, p);
+        } else {
+            r = resultats.findByConcoursId(concoursId, p);
+        }
+        List<Dto.LigneClassement> contenu = r.getContent().stream()
+                .map(x -> new Dto.LigneClassement(x.getRang(), x.getNumeroCandidature(), x.getFiliereId(),
+                        x.getMoyenne(), x.getDecision(), x.getRangListeAttente()))
+                .toList();
+        return Pagination.page(contenu, page, size, r.getTotalElements());
+    }
+
     @GetMapping("/quotas")
-    public ResponseEntity<Object> lireQuotas(@PathVariable UUID concoursId) { return pasEncoreFait(); }
+    public List<Dto.QuotaDto> lireQuotas(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exigerUn("agent", "president_jury");
+        return quotas.findByConcoursId(concoursId).stream()
+                .map(q -> new Dto.QuotaDto(q.getFiliereId(), q.getPlaces())).toList();
+    }
 
-    // TODO 5 : rôle agent ; remplace tous les quotas
     @PutMapping("/quotas")
-    public ResponseEntity<Object> fixerQuotas(@PathVariable UUID concoursId,
-            @RequestBody List<Dto.@Valid QuotaDto> quotas) { return pasEncoreFait(); }
+    @Transactional
+    public List<Dto.QuotaDto> fixerQuotas(@PathVariable("concoursId") UUID concoursId,
+            @RequestBody List<Dto.QuotaDto> demandes) {
+        Utilisateur.courant().exiger("agent");
+        if (demandes == null || demandes.isEmpty()) {
+            throw ApiException.invalide("quotas", "Au moins un quota est obligatoire.");
+        }
+        Set<UUID> vues = new HashSet<>();
+        for (Dto.QuotaDto q : demandes) {
+            if (q == null || q.filiereId() == null) throw ApiException.invalide("filiereId", "Obligatoire.");
+            if (q.places() < 0) throw ApiException.invalide("places", "Doit être supérieur ou égal à 0.");
+            if (!vues.add(q.filiereId())) throw ApiException.invalide("filiereId", "Filière en double.");
+        }
+        if (deliberations.cloturee(concoursId)) {
+            throw ApiException.conflit("DELIBERATION_CLOTUREE", "La délibération est clôturée.");
+        }
+        quotas.deleteByConcoursId(concoursId);
+        quotas.flush();   // les suppressions doivent précéder les insertions (contrainte d'unicité)
+        quotas.saveAll(demandes.stream().map(q -> new Quota(concoursId, q.filiereId(), q.places())).toList());
+        return demandes;
+    }
 
-    // TODO 10 : rôle president_jury
     @PostMapping("/calcul")
-    public ResponseEntity<Object> calculer(@PathVariable UUID concoursId) { return pasEncoreFait(); }
+    @Transactional
+    public Dto.ResumeCalcul calculer(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exiger("president_jury");
+        if (deliberations.cloturee(concoursId)) {
+            throw ApiException.conflit("DELIBERATION_CLOTUREE", "La délibération est clôturée.");
+        }
+        List<ResultatCandidat> calcules = calcul.calculer(concoursId);
+        resultats.deleteByConcoursId(concoursId);
+        resultats.flush();
+        resultats.saveAll(calcules);
+        Deliberation d = deliberations.findById(concoursId).orElseGet(() -> new Deliberation(concoursId));
+        d.marquerCalculee();
+        deliberations.save(d);
+        return new Dto.ResumeCalcul(concoursId, calcules.size(), compter(calcules, Decision.ADMIS),
+                compter(calcules, Decision.LISTE_ATTENTE), compter(calcules, Decision.REFUSE), d.getCalculeLe());
+    }
 
-    // TODO 11 (moyen) : rôles president_jury, agent
     @GetMapping("/classement")
-    public ResponseEntity<Object> classement(@PathVariable UUID concoursId,
-            @RequestParam(required = false) UUID filiereId,
-            @RequestParam(required = false) Decision decision,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) { return pasEncoreFait(); }
+    public Pagination.PageReponse<Dto.LigneClassement> classement(@PathVariable("concoursId") UUID concoursId,
+            @RequestParam(name = "filiereId", required = false) UUID filiereId,
+            @RequestParam(name = "decision", required = false) Decision decision,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        Utilisateur.courant().exigerUn("president_jury", "agent");
+        Pagination.verifier(page, size);
+        Deliberation d = deliberations.findById(concoursId)
+                .orElseThrow(() -> ApiException.conflit("CALCUL_NON_FAIT", "Le calcul n'a pas été fait."));
+        if (d.getStatut() == StatutDeliberation.OUVERTE) {
+            throw ApiException.conflit("CALCUL_NON_FAIT", "Le calcul n'a pas été fait.");
+        }
+        return lignes(concoursId, filiereId, decision, page, size);
+    }
 
-    // TODO 12 (moyen) : rôle president_jury
     @PostMapping("/cloture")
-    public ResponseEntity<Object> cloturer(@PathVariable UUID concoursId) { return pasEncoreFait(); }
+    @Transactional
+    public Dto.DeliberationReponse cloturer(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exiger("president_jury");
+        Deliberation d = deliberations.findById(concoursId)
+                .orElseThrow(() -> ApiException.conflit("CALCUL_NON_FAIT", "Le calcul n'a pas été fait."));
+        d.cloturer();
+        deliberations.save(d);
+        evenements.publierCloture(d,
+                resultats.countByConcoursIdAndDecision(concoursId, Decision.ADMIS),
+                resultats.countByConcoursIdAndDecision(concoursId, Decision.LISTE_ATTENTE),
+                resultats.countByConcoursIdAndDecision(concoursId, Decision.REFUSE));
+        return reponse(d);
+    }
 
-    // TODO 12 : rôles agent, president_jury
     @GetMapping
-    public ResponseEntity<Object> etat(@PathVariable UUID concoursId) { return pasEncoreFait(); }
+    public Dto.DeliberationReponse etat(@PathVariable("concoursId") UUID concoursId) {
+        Utilisateur.courant().exigerUn("agent", "president_jury");
+        return reponse(deliberations.findById(concoursId).orElseGet(() -> new Deliberation(concoursId)));
+    }
 
-    // TODO 14 (moyen) : rôle service ; seulement si CLOTUREE
     @GetMapping("/resultats-definitifs")
-    public ResponseEntity<Object> resultatsDefinitifs(@PathVariable UUID concoursId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) { return pasEncoreFait(); }
+    public Pagination.PageReponse<Dto.LigneClassement> resultatsDefinitifs(
+            @PathVariable("concoursId") UUID concoursId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        Utilisateur.courant().exiger("service");
+        Pagination.verifier(page, size);
+        Deliberation d = deliberations.findById(concoursId)
+                .orElseThrow(() -> ApiException.introuvable("Délibération introuvable."));
+        if (d.getStatut() != StatutDeliberation.CLOTUREE) {
+            throw ApiException.conflit("DELIBERATION_NON_CLOTUREE", "La délibération n'est pas clôturée.");
+        }
+        return lignes(concoursId, null, null, page, size);
+    }
 }
