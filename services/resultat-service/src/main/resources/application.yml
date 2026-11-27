@@ -1,0 +1,28 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: resultat-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/resultat_db
+    username: concours
+    password: concours
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  # TODO : ajouter spring.kafka.bootstrap-servers (localhost:9092) et le groupe de consommateurs.
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

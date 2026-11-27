@@ -133,6 +133,16 @@ services:
     build: ./services/notification-service
     ports: ["8086:8086"]
 
+  centre-service:
+    <<: *app
+    build: ./services/centre-service
+    ports: ["8087:8087"]
+
+  document-service:
+    <<: *app
+    build: ./services/document-service
+    ports: ["8088:8088"]
+
 volumes:
   pg_data:
   minio_data:

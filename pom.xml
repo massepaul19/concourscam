@@ -23,6 +23,8 @@
     <module>services/deliberation-service</module>
     <module>services/resultat-service</module>
     <module>services/notification-service</module>
+    <module>services/centre-service</module>
+    <module>services/document-service</module>
   </modules>
   <dependencyManagement>
     <dependencies>
