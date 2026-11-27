@@ -24,12 +24,15 @@ class CandidatureController {
     private final Acces acces;
     private final ClientConcours concours;
     private final ClientCentre centres;
+    private final ClientEtatCivil etatCivil;
 
-    CandidatureController(Depot depot, Acces acces, ClientConcours concours, ClientCentre centres) {
+    CandidatureController(Depot depot, Acces acces, ClientConcours concours, ClientCentre centres,
+                           ClientEtatCivil etatCivil) {
         this.depot = depot;
         this.acces = acces;
         this.concours = concours;
         this.centres = centres;
+        this.etatCivil = etatCivil;
     }
 
     @PostMapping
@@ -118,6 +121,10 @@ class CandidatureController {
             throw ApiException.conflit("PIECES_MANQUANTES",
                     "Pièces obligatoires manquantes : " + String.join(", ", c.piecesManquantes()) + ".");
         }
+        Candidat profil = depot.candidat(u.uuid()).orElseThrow(() ->
+                ApiException.conflit("PROFIL_INCOMPLET", "Renseignez votre profil avant de soumettre."));
+        String refus = etatCivil.verifier(profil);
+        if (refus != null) throw ApiException.conflit("ACTE_NON_VERIFIE", refus);
         if (depot.soumettre(id) == 0) {
             throw ApiException.conflit("CANDIDATURE_NON_MODIFIABLE", "Cette candidature n'est plus modifiable.");
         }
