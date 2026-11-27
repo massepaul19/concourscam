@@ -26,7 +26,8 @@ demander à l'architecte un compte surveillant). Appeler le service directement 
 
 ## 3. TODO, dans l'ordre
 
-Le squelette ne contient que la classe principale et la sécurité : tu crées les classes. Un test avant le code pour les TODO 7 et 8.
+Chaque TODO est marqué dans le code par un commentaire `TODO n` (`grep -rn "TODO" src`). Les routes pas encore faites répondent 501 (401 sans jeton) : c'est normal.
+Un test avant le code pour les TODO 7 et 8.
 
 | N° | Niveau | Quoi |
 |---|---|---|

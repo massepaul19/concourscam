@@ -29,6 +29,9 @@ Pour ajouter ou retirer une pièce, il faut savoir si la candidature appartient 
 
 ## 4. TODO, dans l'ordre
 
+Chaque TODO est marqué dans le code par un commentaire `TODO n` (`grep -rn "TODO" src`). Les routes pas encore faites répondent 501 (401 sans jeton) : c'est normal.
+Le pom.xml n'a pas encore MinIO, PDFBox, ZXing ni Tika : les ajouter au besoin.
+
 | N° | Niveau | Quoi |
 |---|---|---|
 | 1 | facile | Remplacer `V1__document.sql` (modèle vide) : tables des pièces et des empreintes |

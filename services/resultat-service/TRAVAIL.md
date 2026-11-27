@@ -26,6 +26,8 @@ Appeler le service directement sur http://localhost:8085.
 
 ## 3. TODO, dans l'ordre
 
+Chaque TODO est marqué dans le code par un commentaire `TODO n` (`grep -rn "TODO" src`). Les routes pas encore faites répondent 501 (401 sans jeton) : c'est normal.
+
 | N° | Niveau | Quoi |
 |---|---|---|
 | 1 | facile | Remplacer `V1__resultat.sql` (modèle vide) : résultats, publication |
