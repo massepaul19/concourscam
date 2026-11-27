@@ -14,6 +14,13 @@ fi
 A_REJETER="${SOUM[0]}"
 A_VALIDER="${SOUM[1]}"
 JSON='Content-Type: application/json'
+
+# Le dossier à rejeter est prêté à candidat1 pendant le test (puis rendu), pour vérifier ce que le candidat lit.
+SUB="$(echo "$CAND" | jq -Rr 'split(".")[1] | @base64d | fromjson | .sub')"
+ORIG="$($PSQL -c "SELECT candidat_id FROM candidature WHERE id='$A_REJETER'")"
+restaurer() { $PSQL -c "UPDATE candidature SET candidat_id='$ORIG' WHERE id='$A_REJETER'" >/dev/null; }
+trap 'restaurer; rm -rf "$TMP"' EXIT
+$PSQL -c "UPDATE candidature SET candidat_id='$SUB' WHERE id='$A_REJETER'" >/dev/null
 echo "À rejeter : $A_REJETER ; à valider : $A_VALIDER ; brouillon : ${BROUILLON:-aucun}"
 
 etape "Accès"
@@ -24,6 +31,8 @@ appel "3. Dossier inconnu" 404 -X POST -H "$AG" "$GW/api/candidatures/00000000-0
 etape "Rejet"
 appel "4. Motif trop court" 400 -X POST -H "$AG" -H "$JSON" -d '{"motif":"court"}' "$GW/api/candidatures/$A_REJETER/rejet"
 appel "5. Rejet avec motif" 200 -X POST -H "$AG" -H "$JSON" -d '{"motif":"L acte de naissance fourni est illisible."}' "$GW/api/candidatures/$A_REJETER/rejet"
+appel "5b. Le candidat lit son dossier rejeté" 200 -H "$A" "$GW/api/candidatures/$A_REJETER"
+noter "5c. Le motif est visible du candidat" oui "$(jq -r 'if .motifRejet then "oui" else "non" end' "$TMP/rep.json")"
 appel "6. Rejeter deux fois" 409 -X POST -H "$AG" -H "$JSON" -d '{"motif":"L acte de naissance fourni est illisible."}' "$GW/api/candidatures/$A_REJETER/rejet"
 appel "7. Valider un dossier rejeté" 409 -X POST -H "$AG" "$GW/api/candidatures/$A_REJETER/validation"
 

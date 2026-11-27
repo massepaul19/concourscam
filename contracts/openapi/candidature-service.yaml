@@ -865,6 +865,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Piece"
+        motifRejet:
+          type: string
+          description: Présent seulement si le statut est `REJETEE`. Lisible du candidat.
         piecesManquantes:
           type: array
           description: >-

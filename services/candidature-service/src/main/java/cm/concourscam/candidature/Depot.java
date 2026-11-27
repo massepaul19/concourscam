@@ -29,7 +29,7 @@ class Depot {
     private static final String SELECT_CANDIDATURE = """
             SELECT c.id, c.numero, c.statut, c.candidat_id, c.concours_id, c.concours_intitule, c.concours_session,
                    c.etablissement_id, c.etablissement_nom, c.etablissement_sigle, c.frais_inscription,
-                   c.filiere_id, c.filiere_code, c.filiere_intitule, c.date_creation, c.date_soumission,
+                   c.filiere_id, c.filiere_code, c.filiere_intitule, c.date_creation, c.date_soumission, c.motif_rejet,
                    cd.nom, cd.prenoms, cd.date_naissance, cd.diplome, cd.serie,
                    ARRAY(SELECT p.type FROM piece p WHERE p.candidature_id = c.id) AS types
             FROM candidature c JOIN candidat cd ON cd.id = c.candidat_id
@@ -53,7 +53,8 @@ class Depot {
                     rs.getObject("frais_inscription", Integer.class)),
             filiere(rs), List.of(), Referentiels.manquantes(List.of()),
             Referentiels.cm(rs.getObject("date_creation", OffsetDateTime.class)),
-            Referentiels.cm(rs.getObject("date_soumission", OffsetDateTime.class)));
+            Referentiels.cm(rs.getObject("date_soumission", OffsetDateTime.class)),
+            rs.getString("motif_rejet"));
 
     private static final RowMapper<CandidatureResume> RESUME = (rs, i) -> new CandidatureResume(
             uuid(rs, "id"), rs.getString("numero"), rs.getString("statut"), resume(rs),

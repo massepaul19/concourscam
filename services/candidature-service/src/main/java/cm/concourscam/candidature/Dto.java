@@ -40,15 +40,16 @@ final class Dto {
 
     public record CandidatureModification(UUID filiereId) {}
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Candidature(UUID id, String numero, String statut, CandidatResume candidat,
                               ConcoursReference concours, FiliereReference filiere, List<Piece> pieces,
                               List<String> piecesManquantes, OffsetDateTime dateCreation,
-                              OffsetDateTime dateSoumission) {
+                              OffsetDateTime dateSoumission, String motifRejet) {
 
         Candidature avecPieces(List<Piece> liste) {
             return new Candidature(id, numero, statut, candidat, concours, filiere, liste,
                     Referentiels.manquantes(liste.stream().map(Piece::type).toList()),
-                    dateCreation, dateSoumission);
+                    dateCreation, dateSoumission, motifRejet);
         }
     }
 
