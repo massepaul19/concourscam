@@ -31,7 +31,7 @@ class Acces {
         }
         Candidature c = depot.trouver(id).orElseThrow(Acces::introuvable);
         boolean proprietaire = u.estCandidat() && c.candidat().id().equals(u.uuid());
-        boolean agent = u.estAgent() && "SOUMISE".equals(c.statut())
+        boolean agent = u.estAgent() && !"BROUILLON".equals(c.statut())
                 && agentPeutVoir(u, c.concours().etablissement().id());
         if (!proprietaire && !agent) throw introuvable();
         return c;

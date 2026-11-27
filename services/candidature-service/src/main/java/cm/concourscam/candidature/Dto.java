@@ -32,6 +32,12 @@ final class Dto {
 
     public record CandidatureCreation(UUID concoursId, UUID filiereId, UUID centreId) {}
 
+    public record RejetRequete(String motif) {}
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record DecisionDossier(UUID id, String numero, String statut, OffsetDateTime decideLe,
+                                  String motifRejet) {}
+
     public record CandidatureModification(UUID filiereId) {}
 
     public record Candidature(UUID id, String numero, String statut, CandidatResume candidat,

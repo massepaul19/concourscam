@@ -124,6 +124,47 @@ class CandidatureController {
         return depot.trouver(id).orElseThrow();
     }
 
+    /** Provisoire : tant que paiement-service n'existe pas, un dossier SOUMISE peut être validé. */
+    @org.springframework.beans.factory.annotation.Value("${candidature.paiement-obligatoire:false}")
+    private boolean paiementObligatoire;
+
+    /** Le dossier, vu par un agent de l'établissement du concours (sinon 404). */
+    private Candidature dossierDeLAgent(UUID id, Utilisateur u) {
+        u.exiger("agent");
+        Candidature c = depot.trouver(id).orElseThrow(Acces::introuvable);
+        if (!acces.agentPeutVoir(u, c.concours().etablissement().id())) throw Acces.introuvable();
+        return c;
+    }
+
+    @PostMapping("/{candidatureId}/validation")
+    Dto.DecisionDossier valider(@PathVariable("candidatureId") UUID id) {
+        Candidature c = dossierDeLAgent(id, Utilisateur.courant());
+        if ("SOUMISE".equals(c.statut()) && paiementObligatoire) {
+            throw ApiException.conflit("PAIEMENT_REQUIS", "Les frais d'inscription ne sont pas payés.");
+        }
+        List<String> depart = paiementObligatoire ? List.of("PAYEE") : List.of("PAYEE", "SOUMISE");
+        if (!depart.contains(c.statut()) || depot.decider(id, "VALIDEE", null, depart) == 0) {
+            throw ApiException.conflit("STATUT_INVALIDE", "Ce dossier ne peut pas être validé (statut " + c.statut() + ").");
+        }
+        // TODO #36 : publier dossier.valide (Kafka) quand Kafka sera activé.
+        return new Dto.DecisionDossier(id, c.numero(), "VALIDEE", depot.dateDecision(id), null);
+    }
+
+    @PostMapping("/{candidatureId}/rejet")
+    Dto.DecisionDossier rejeter(@PathVariable("candidatureId") UUID id, @RequestBody Dto.RejetRequete corps) {
+        Utilisateur u = Utilisateur.courant();
+        u.exiger("agent");
+        new Validation().requis("motif", corps.motif(), 10, 500).lever();
+        Candidature c = dossierDeLAgent(id, u);
+        List<String> depart = List.of("SOUMISE", "PAYEE");
+        String motif = corps.motif().trim();
+        if (!depart.contains(c.statut()) || depot.decider(id, "REJETEE", motif, depart) == 0) {
+            throw ApiException.conflit("STATUT_INVALIDE", "Ce dossier ne peut pas être rejeté (statut " + c.statut() + ").");
+        }
+        // TODO #36 : publier dossier.rejete (Kafka), sans le motif.
+        return new Dto.DecisionDossier(id, c.numero(), "REJETEE", depot.dateDecision(id), motif);
+    }
+
     private static boolean inscriptionsOuvertes(ConcoursDistant c) {
         return "PUBLIE".equals(c.statut()) && c.inscriptionsOuvertes();
     }

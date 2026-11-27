@@ -193,6 +193,19 @@ class Depot {
                 .param("centre", centreId).param("id", id).update();
     }
 
+    /** Change le statut si le dossier est encore dans l'un des statuts de départ ; renvoie 0 sinon. */
+    int decider(UUID id, String nouveauStatut, String motif, List<String> depart) {
+        return jdbc.sql("UPDATE candidature SET statut = :nouveau, motif_rejet = :motif, date_decision = now() "
+                        + "WHERE id = :id AND statut IN (:depart)")
+                .param("nouveau", nouveauStatut).param("motif", motif)
+                .param("id", id).param("depart", depart).update();
+    }
+
+    java.time.OffsetDateTime dateDecision(UUID id) {
+        return jdbc.sql("SELECT date_decision FROM candidature WHERE id = :id")
+                .param("id", id).query(java.time.OffsetDateTime.class).single();
+    }
+
     // ---------- pièces ----------
 
     List<Piece> pieces(UUID candidatureId) {
