@@ -60,13 +60,19 @@ Chaque TODO est un petit commit. Si tu bloques plus d'une heure sur un point, de
 
 ## 5. Lancer et vérifier
 
+**Prérequis** : avoir cloné le dépôt `concourscam` (avec l'accès GitHub que l'architecte t'a donné), et avoir installé **Docker, Java 21 et Maven**. Le premier lancement télécharge des dépendances : prévois une bonne connexion.
+
+Tout se lance depuis ce dossier, avec deux petits scripts :
+
 ```bash
-./scripts/conc.sh demarrer pg-concours        # crée aussi paiement_db
-./scripts/conc.sh demarrer keycloak-dev       # comptes candidat1 et agent1
-cd services/paiement-service && mvn -q spring-boot:run
+cd services/paiement-service
+./lancer.sh              # démarre la base, puis le service (Ctrl+C pour l'arrêter)
+./verifier.sh            # dans un autre terminal : le service répond-il, la base est-elle prête ?
 ```
 
-Vérifier : `curl -s http://localhost:8083/actuator/health` donne `UP`. Les routes du front passent par la gateway (`:8090`), que l'architecte configure.
+- `./lancer.sh --keycloak` démarre aussi Keycloak, pour tester avec de vrais jetons (comptes `candidat1` et `agent1`). Il te demande un mot de passe : choisis-en un simple et note-le.
+- `./verifier.sh` doit afficher deux lignes `ok`. Si une ligne affiche `ECHEC`, lis le message : il dit quoi faire.
+- Les routes du front passent par la gateway (`:8090`), que l'architecte configure. Pour tes essais, appelle directement `http://localhost:8083`.
 
 Tant que les TODO ne sont pas faits, les routes répondent 501. C'est normal.
 
