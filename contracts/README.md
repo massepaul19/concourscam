@@ -27,6 +27,8 @@ Ce n'est pas du code de l'application. Ce sont des fichiers de description, lisi
 | `deliberation-service` | `openapi/deliberation-service.yaml` | Écrit (itération 7) : épreuves, copies anonymes, double correction, arbitrage, classement, clôture |
 | `resultat-service` | `openapi/resultat-service.yaml` | Écrit (itération 8) : consultation publique, publication, listes officielles |
 | `notification-service` | `openapi/notification-service.yaml` | Écrit (itération 4) : historique des messages, envoi en lot. Squelette et fiche de travail dans `services/notification-service/` |
+| centre-service | openapi/centre-service.yaml | Écrit (itération 5) : centres, salles, répartition, présences. Squelette et fiche de travail dans services/centre-service/ |
+| document-service | openapi/document-service.yaml | Écrit (itération 6) : pièces, photo normalisée, doublons, convocation PDF. Squelette et fiche de travail dans services/document-service/ |
 
 ### Routes de `concours-service` : ce qui répond déjà
 

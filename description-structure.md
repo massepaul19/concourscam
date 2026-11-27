@@ -66,16 +66,18 @@ Le dépôt contient seulement les « recettes » pour les construire et les lanc
 | 7 | `kafka` | Bus d'événements métier (mode KRaft) | officielle Kafka | 9092 | `infra/kafka/create-topics.sh` |
 | 8 | `rabbitmq` | Files d'envoi en lot (convocations, SMS) | officielle RabbitMQ (avec console) | 5672, 15672 | `infra/rabbitmq/` |
 | 9 | `web` | Portail React servi par Nginx | construite : `web/Dockerfile` | 3000 | `web/nginx.conf` |
-| 10 | `concours-service` | Concours, filières, règles, centres, salles | construite : `services/concours-service/Dockerfile` | 8081 | `services/concours-service/src/main/resources/` |
-| 11 | `candidature-service` | Dossiers, éligibilité, instruction, pièces, convocations | construite | 8082 | idem |
+| 10 | `concours-service` | Concours, filières, règles d'éligibilité | construite : `services/concours-service/Dockerfile` | 8081 | `services/concours-service/src/main/resources/` |
+| 11 | `candidature-service` | Dossiers, éligibilité, instruction | construite | 8082 | idem |
 | 12 | `paiement-service` | Frais de concours, Mobile Money | construite | 8083 | idem |
 | 13 | `deliberation-service` | Anonymat, notes, classement | construite | 8084 | idem |
 | 14 | `resultat-service` | Publication et consultation des résultats | construite | 8085 | idem |
 | 15 | `notification-service` | SMS, e-mail, push | construite | 8086 | idem |
+| 16 | `centre-service` | Centres, salles, répartition, présences | construite | 8087 | idem |
+| 17 | `document-service` | Pièces, photos, convocations PDF | construite | 8088 | idem |
 
 **Où est définie chaque recette**
 
-- `Dockerfile` : construit l'image de la gateway, des 6 services et du web.
+- `Dockerfile` : construit l'image de la gateway, des 8 services et du web.
 - `docker-compose.yml` (racine) : lance tout en **développement local**.
 - `k8s/base/<composant>/` : lance la même chose en **TEST et PROD** avec Kubernetes.
 - `infra/` : fichiers de configuration montés dans les conteneurs d'infrastructure.
@@ -139,12 +141,12 @@ Le dossier `domain` ne dépend d'aucun framework.
 |---|---|---|
 | `candidature.soumise` | candidature-service | paiement-service, notification-service |
 | `paiement.confirme` | paiement-service | candidature-service |
-| `dossier.valide` | candidature-service | concours-service (lance la répartition), notification-service |
-| `candidat.affecte` | concours-service | candidature-service (convocation), deliberation-service |
+| `dossier.valide` | candidature-service | centre-service (lance la répartition), notification-service |
+| `candidat.affecte` | centre-service | document-service (convocation), notification-service, deliberation-service |
 | `deliberation.cloturee` | deliberation-service | resultat-service |
 | `resultats.publies` | resultat-service | notification-service (SMS) |
 
-**RabbitMQ : envois en lot.** candidature-service publie les convocations, notification-service les consomme et envoie les SMS.
+**RabbitMQ : envois en lot.** document-service publie les convocations, notification-service les consomme et envoie les SMS.
 
 ### 4.3 Détail par service
 
@@ -152,24 +154,30 @@ Le dossier `domain` ne dépend d'aucun framework.
 - `config/SecurityConfig` : vérification des jetons Keycloak ; `RateLimiterConfig` : limitation de débit (Redis) ; `CorsConfig` : origines autorisées pour le front.
 - `filter/CorrelationIdFilter` : identifiant de requête propagé aux services ; `RequestLoggingFilter` : journalisation.
 
-**`concours-service`** (PostgreSQL) : deux contextes métier dans le même service.
+**`concours-service`** (PostgreSQL) : le catalogue des concours.
 - `catalogue/` : `Etablissement`, `Filiere`, `Concours`, `RegleEligibilite` (paramètres âge, diplôme, série du bac), `Calendrier` (ouverture, clôture, épreuves, résultats), avec leurs services, contrôleurs et dépôts.
-- `centre/` : `Centre`, `Salle` (capacité), `Repartition` (algorithme centre puis salle), `Presence` (scan par les surveillants).
-- `infrastructure/kafka/` : `DossierValideListener` (écoute `dossier.valide`), `CandidatAffectePublisher` (publie `candidat.affecte`).
-- Migrations : `V1__catalogue.sql`, `V2__centres.sql`.
+- Migrations : `V1__catalogue.sql`.
 
-**`candidature-service`** (PostgreSQL + MinIO) : le dossier du candidat.
-- `domain/` : `Candidat`, `Candidature`, `StatutCandidature`, `PieceJustificative`, `Instruction` (validation ou rejet motivé), `Convocation`.
+**`centre-service`** (PostgreSQL) : centres d'examen et répartition.
+- `domain/` : `Centre`, `Salle` (capacité), `Affectation` (candidat, salle, place), `Presence` (scan par les surveillants).
+- `application/` : `CentreService`, `RepartitionService` (centre choisi, puis salle), `PresenceService`.
+- `infrastructure/kafka/` : `DossierValideListener` (écoute `dossier.valide`), `CandidatAffectePublisher` (publie `candidat.affecte`).
+- Migrations : `V1__centre.sql`.
+
+**`document-service`** (PostgreSQL + MinIO) : pièces, photos et convocations.
+- `domain/` : `PieceJustificative`, `Convocation`.
+- `application/` : `PieceService`, `ConvocationService`, `DoublonDetectionService` (pièces dupliquées entre candidats).
+- `infrastructure/` : `storage/MinioStorageAdapter`, `pdf/` (`ConvocationPdfGenerator` avec PDFBox, `QrCodeGenerator` avec ZXing), `image/PhotoNormalizer` (OpenCV), `scan/` (`TikaFileScanner`, `ClamAvScanner` optionnel), `kafka/` (écoute `candidat.affecte`), `rabbit/ConvocationBatchPublisher`.
+- Migrations : `V1__document.sql`.
+
+**`candidature-service`** (PostgreSQL) : le dossier du candidat.
+- `domain/` : `Candidat`, `Candidature`, `StatutCandidature`, `Instruction` (validation ou rejet motivé).
 - `domain/eligibility/` : patron **Strategy** des règles d'éligibilité. `EligibilityRule` est l'interface, `AgeRule`, `DiplomeRule`, `SerieBacRule` les règles, `EligibilityEngine` les applique selon le concours.
-- `application/` : `CandidatureService`, `InstructionService`, `PieceService`, `ConvocationService`, `DoublonDetectionService` (pièces dupliquées entre candidats).
+- `application/` : `CandidatureService`, `InstructionService`.
 - `infrastructure/` :
-  - `storage/MinioStorageAdapter` : stockage des fichiers.
-  - `pdf/` : `ConvocationPdfGenerator` (PDFBox) et `QrCodeGenerator` (ZXing).
-  - `image/PhotoNormalizer` : normalisation de la photo d'identité (OpenCV).
-  - `scan/` : `FileScanner` (interface), `TikaFileScanner` (contrôle du vrai type de fichier), `ClamAvScanner` (antivirus optionnel).
   - `external/EtatCivilClient` : API EtatCivil+ simulée (vérification des actes).
-  - `kafka/`, `rabbit/ConvocationBatchPublisher`.
-- Migrations : `V1__candidatures.sql`, `V2__pieces.sql`.
+  - `kafka/` : publie `dossier.valide` et `dossier.rejete`, écoute `paiement.confirme`.
+- Migrations : `V1__candidatures.sql`.
 
 **`paiement-service`** (PostgreSQL) : frais de concours.
 - `domain/` : `Paiement`, `StatutPaiement`, `Operateur` (MTN MoMo, Orange Money), `FraisConcours`.

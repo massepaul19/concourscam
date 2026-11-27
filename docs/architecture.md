@@ -89,6 +89,6 @@ Exemple : quand un candidat paie, `paiement-service` publie `paiement.confirme`.
 ## 9. Choix et raisons
 
 - **Pas d'Eureka ni de Config Server** : Kubernetes fournit déjà la découverte de services et la configuration.
-- **`centre` dans `concours-service`**, **`document` dans `candidature-service`** : en packages séparés, pour les extraire plus tard si nécessaire.
+- **Huit services métier**, un par domaine, comme le demande le sujet : voir `docs/adr/` (« Huit services métier »).
 - **`resultat-service` seul** : c'est lui qui encaisse le pic de consultation, donc c'est lui qu'on multiplie.
 - **Une instance PostgreSQL** en développement : plus léger. En production, les bases peuvent être séparées.
