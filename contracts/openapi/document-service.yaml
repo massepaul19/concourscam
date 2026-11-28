@@ -105,6 +105,35 @@ paths:
         '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
         '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
         '404': {$ref: './common.yaml#/components/responses/Introuvable'}
+  /api/documents/pieces:
+    get:
+      tags: [Pièces]
+      operationId: listerPiecesParCandidatures
+      summary: Lister les pièces de plusieurs candidatures
+      description: |
+        Utilisée par candidature-service pour remplir `pieces` et `piecesManquantes`.
+        **Ne rappelle pas candidature-service** (pas de boucle entre les deux services).
+        Le candidat ne reçoit que ses pièces, l'agent que celles de son établissement ;
+        les autres identifiants sont ignorés. Le statut du dossier n'est pas connu ici :
+        la visibilité des brouillons est contrôlée par candidature-service.
+        100 identifiants au maximum (valeur provisoire).
+      x-roles: [candidat, agent]
+      parameters:
+        - {name: candidatureId, in: query, required: true, explode: true, schema: {type: array, maxItems: 100, items: {type: string, format: uuid}}}
+      responses:
+        '200':
+          description: Les pièces visibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/Piece'}
+                    - {type: object, required: [candidatureId], properties: {candidatureId: {type: string, format: uuid}}}
+        '400': {$ref: './common.yaml#/components/responses/RequeteInvalide'}
+        '401': {$ref: './common.yaml#/components/responses/NonAuthentifie'}
+        '403': {$ref: './common.yaml#/components/responses/AccesRefuse'}
   /api/documents/concours/{concoursId}/doublons:
     parameters:
       - {name: concoursId, in: path, required: true, schema: {type: string, format: uuid}}
