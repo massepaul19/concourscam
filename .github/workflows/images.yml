@@ -13,11 +13,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [gateway, concours-service, candidature-service, paiement-service, deliberation-service, resultat-service, notification-service]
+        service: [gateway, concours-service, candidature-service, centre-service, document-service, paiement-service, deliberation-service, resultat-service, notification-service]
     steps:
       - uses: actions/checkout@v4
       - id: chk
         run: if [ -s services/${{ matrix.service }}/Dockerfile ]; then echo ready=true >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-java@v4
+        if: steps.chk.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -f services/${{ matrix.service }}/pom.xml package -DskipTests
+        if: steps.chk.outputs.ready == 'true'
       - uses: docker/setup-buildx-action@v3
         if: steps.chk.outputs.ready == 'true'
       - uses: docker/login-action@v3
@@ -29,7 +37,7 @@ jobs:
       - uses: docker/build-push-action@v6
         if: steps.chk.outputs.ready == 'true'
         with:
-          context: .
+          context: services/${{ matrix.service }}
           file: services/${{ matrix.service }}/Dockerfile
           push: true
           tags: |
