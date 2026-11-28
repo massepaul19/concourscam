@@ -14,7 +14,7 @@ public class DoublonController {
     private final boolean agentSansEtablissement;
 
     DoublonController(Depot depot,
-                      @Value("${document.agent-sans-etablissement-autorise:true}") boolean agentSansEtablissement) {
+                      @Value("${document.agent-sans-etablissement-autorise:false}") boolean agentSansEtablissement) {
         this.depot = depot;
         this.agentSansEtablissement = agentSansEtablissement;
     }

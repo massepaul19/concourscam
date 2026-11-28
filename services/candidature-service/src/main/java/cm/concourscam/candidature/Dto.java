@@ -55,7 +55,13 @@ final class Dto {
 
     public record CandidatureResume(UUID id, String numero, String statut, CandidatResume candidat,
                                     ConcoursCourt concours, FiliereReference filiere,
-                                    List<String> piecesManquantes, OffsetDateTime dateSoumission) {}
+                                    List<String> piecesManquantes, OffsetDateTime dateSoumission) {
+
+        CandidatureResume avecPieces(List<Piece> liste) {
+            return new CandidatureResume(id, numero, statut, candidat, concours, filiere,
+                    Referentiels.manquantes(liste.stream().map(Piece::type).toList()), dateSoumission);
+        }
+    }
 
     // ---- Ce que renvoie concours-service (on ne garde que ce dont on a besoin) ----
 

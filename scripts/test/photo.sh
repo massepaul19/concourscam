@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # document-service : photo d'identité (détection de visage OpenCV, recadrage 413 x 531 px, JPEG).
-# Appelle document-service directement (port 8088) : la gateway envoie encore les pièces à candidature-service.
+# Passe par la gateway, qui envoie les pièces à document-service.
 # Images de test, hors du dépôt : ~/photos-test/visage.jpg et ~/photos-test/sans-visage.jpg
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-DOC="${DOC:-http://localhost:8088}"
+DOC="${DOC:-$GW}"
 VISAGE="${VISAGE:-$HOME/photos-test/visage.jpg}"
 SANS="${SANS:-$HOME/photos-test/sans-visage.jpg}"
 for f in "$VISAGE" "$SANS"; do

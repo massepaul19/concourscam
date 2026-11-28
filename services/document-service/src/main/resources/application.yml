@@ -30,3 +30,7 @@ management:
     health:
       probes:
         enabled: true
+
+document:
+  # Développement uniquement : mettre false en test et en production.
+  agent-sans-etablissement-autorise: true

@@ -23,13 +23,16 @@ echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhK
 echo "texte brut" > "$TMP/note.txt"
 { echo "%PDF-1.4"; head -c 5500000 /dev/zero; } > "$TMP/gros.pdf"
 
+VISAGE="${VISAGE:-$HOME/photos-test/visage.jpg}"
+[ -f "$VISAGE" ] || { echo "Image de test absente : $VISAGE" >&2; exit 1; }
+
 P="$GW/api/candidatures/$ID/pieces"
 
 etape "Pièces"
 appel "1. Acte de naissance (PDF)" 201 -X POST -H "$A" -F type=ACTE_NAISSANCE -F "fichier=@$TMP/acte.pdf;type=application/pdf" "$P"
 PID="$(jq -r '.id // empty' "$TMP/rep.json")"
 appel "2. Diplôme (PDF)" 201 -X POST -H "$A" -F type=DIPLOME -F "fichier=@$TMP/diplome.pdf;type=application/pdf" "$P"
-appel "3. Photo d'identité (PNG)" 201 -X POST -H "$A" -F type=PHOTO_IDENTITE -F "fichier=@$TMP/photo.png;type=image/png" "$P"
+appel "3. Photo d'identité (JPEG)" 201 -X POST -H "$A" -F type=PHOTO_IDENTITE -F "fichier=@$VISAGE;type=image/jpeg" "$P"
 appel "4. Format refusé (texte)" 400 -X POST -H "$A" -F type=AUTRE -F "fichier=@$TMP/note.txt;type=text/plain" "$P"
 appel "5. Fichier trop gros (5,5 Mo)" 400 -X POST -H "$A" -F type=AUTRE -F "fichier=@$TMP/gros.pdf;type=application/pdf" "$P"
 noter "6. Plus aucune pièce manquante" "[]" "$(curl -s -H "$A" "$GW/api/candidatures/$ID" | jq -c '.piecesManquantes')"

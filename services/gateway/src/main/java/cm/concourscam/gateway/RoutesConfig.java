@@ -26,7 +26,7 @@ public class RoutesConfig {
                         .uri(concoursUrl))
                 // Avant "candidature" : la convocation est sous /api/candidatures
                 .route("document", r -> r
-                        .path("/api/documents/**", "/api/candidatures/*/convocation")
+                        .path("/api/documents/**", "/api/candidatures/*/pieces/**", "/api/candidatures/*/convocation")
                         .filters(f -> f.addResponseHeader("X-Via", "gateway"))
                         .uri(documentUrl))
                 .route("candidature", r -> r

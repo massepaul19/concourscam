@@ -40,6 +40,30 @@ class Depot {
                 .param("c", candidatureId).query(PIECE).list();
     }
 
+    record PieceDeCandidature(UUID candidatureId, UUID id, String type, String nomFichier, String typeMime,
+                              long taille, OffsetDateTime dateAjout, boolean normalisee) {}
+
+    /** candidatId : ses propres pièces. agent : celles de l'établissement (etab null = pas de filtre). */
+    List<PieceDeCandidature> piecesVisibles(List<UUID> ids, UUID candidatId, boolean agent, String etab) {
+        return jdbc.sql("""
+                SELECT candidature_id, id, type, nom_fichier, type_mime, taille, date_ajout, normalisee
+                FROM piece
+                WHERE candidature_id IN (:ids)
+                  AND (candidat_id::text = CAST(:candidat AS text)
+                       OR (:agent AND (CAST(:etab AS text) IS NULL OR etablissement_id::text = :etab)))
+                ORDER BY candidature_id, date_ajout, id
+                """)
+                .param("ids", ids)
+                .param("candidat", candidatId == null ? null : candidatId.toString())
+                .param("agent", agent).param("etab", etab)
+                .query((rs, i) -> {
+                    Piece x = PIECE.mapRow(rs, i);
+                    return new PieceDeCandidature(rs.getObject("candidature_id", UUID.class), x.id(), x.type(),
+                            x.nomFichier(), x.typeMime(), x.taille(), x.dateAjout(), x.normalisee());
+                })
+                .list();
+    }
+
     Optional<Piece> piece(UUID candidatureId, UUID pieceId) {
         return jdbc.sql(SELECT_PIECE + "WHERE id = :id AND candidature_id = :c")
                 .param("id", pieceId).param("c", candidatureId).query(PIECE).optional();

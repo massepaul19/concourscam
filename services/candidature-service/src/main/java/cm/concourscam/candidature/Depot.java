@@ -30,8 +30,7 @@ class Depot {
             SELECT c.id, c.numero, c.statut, c.candidat_id, c.concours_id, c.concours_intitule, c.concours_session,
                    c.etablissement_id, c.etablissement_nom, c.etablissement_sigle, c.frais_inscription,
                    c.filiere_id, c.filiere_code, c.filiere_intitule, c.date_creation, c.date_soumission, c.motif_rejet,
-                   cd.nom, cd.prenoms, cd.date_naissance, cd.diplome, cd.serie,
-                   ARRAY(SELECT p.type FROM piece p WHERE p.candidature_id = c.id) AS types
+                   cd.nom, cd.prenoms, cd.date_naissance, cd.diplome, cd.serie
             FROM candidature c JOIN candidat cd ON cd.id = c.candidat_id
             """;
 
@@ -60,16 +59,15 @@ class Depot {
             uuid(rs, "id"), rs.getString("numero"), rs.getString("statut"), resume(rs),
             new ConcoursCourt(uuid(rs, "concours_id"), rs.getString("concours_intitule"),
                     rs.getString("concours_session")),
-            filiere(rs), Referentiels.manquantes(types(rs)),
+            filiere(rs), Referentiels.manquantes(List.of()),
             Referentiels.cm(rs.getObject("date_soumission", OffsetDateTime.class)));
-
-    private static final RowMapper<Piece> PIECE = (rs, i) -> new Piece(
-            uuid(rs, "id"), rs.getString("type"), rs.getString("nom_fichier"), rs.getString("type_mime"),
-            rs.getLong("taille"), Referentiels.cm(rs.getObject("date_ajout", OffsetDateTime.class)));
 
     private final JdbcClient jdbc;
 
-    Depot(JdbcClient jdbc) {
+    private final ClientDocument documents;
+
+    Depot(JdbcClient jdbc, ClientDocument documents) {
+        this.documents = documents;
         this.jdbc = jdbc;
     }
 
@@ -144,12 +142,12 @@ class Depot {
     Optional<Candidature> trouver(UUID id) {
         return jdbc.sql(SELECT_CANDIDATURE + " WHERE c.id = :id").param("id", id)
                 .query(DETAIL).optional()
-                .map(c -> c.avecPieces(pieces(id)));
+                .map(c -> c.avecPieces(documents.pieces(List.of(id)).getOrDefault(id, List.of())));
     }
 
     List<CandidatureResume> mesCandidatures(UUID candidatId) {
-        return jdbc.sql(SELECT_CANDIDATURE + " WHERE c.candidat_id = :id ORDER BY c.date_creation DESC")
-                .param("id", candidatId).query(RESUME).list();
+        return completer(jdbc.sql(SELECT_CANDIDATURE + " WHERE c.candidat_id = :id ORDER BY c.date_creation DESC")
+                .param("id", candidatId).query(RESUME).list());
     }
 
     /** Candidatures soumises d'un concours, pour les agents. */
@@ -173,7 +171,7 @@ class Depot {
                         + " ORDER BY " + tri + ", c.id LIMIT :limit OFFSET :offset")
                 .params(p).param("limit", size).param("offset", (long) page * size)
                 .query(RESUME).list();
-        return Pagination.page(liste, page, size, total);
+        return Pagination.page(completer(liste), page, size, total);
     }
 
     void changerFiliere(UUID id, FiliereDistante f) {
@@ -220,44 +218,10 @@ class Depot {
                 .param("id", id).query(java.time.OffsetDateTime.class).single();
     }
 
-    // ---------- pièces ----------
-
-    List<Piece> pieces(UUID candidatureId) {
-        return jdbc.sql("SELECT id, type, nom_fichier, type_mime, taille, date_ajout FROM piece "
-                        + "WHERE candidature_id = :id ORDER BY date_ajout, id")
-                .param("id", candidatureId).query(PIECE).list();
-    }
-
-    Piece piece(UUID id) {
-        return jdbc.sql("SELECT id, type, nom_fichier, type_mime, taille, date_ajout FROM piece WHERE id = :id")
-                .param("id", id).query(PIECE).single();
-    }
-
-    int compterPieces(UUID candidatureId, String type) {
-        return jdbc.sql("SELECT count(*) FROM piece WHERE candidature_id = :c AND type = :t")
-                .param("c", candidatureId).param("t", type).query(Long.class).single().intValue();
-    }
-
-    /** Ajoute la pièce. Pour un type autre que AUTRE, remplace l'ancienne et renvoie son identifiant. */
-    @Transactional
-    Optional<UUID> ajouterPiece(UUID candidatureId, UUID pieceId, String type, String nomFichier,
-                                String typeMime, long taille) {
-        Optional<UUID> ancienne = Optional.empty();
-        if (!"AUTRE".equals(type)) {
-            ancienne = jdbc.sql("SELECT id FROM piece WHERE candidature_id = :c AND type = :t")
-                    .param("c", candidatureId).param("t", type).query(UUID.class).optional();
-            ancienne.ifPresent(a -> jdbc.sql("DELETE FROM piece WHERE id = :id").param("id", a).update());
-        }
-        jdbc.sql("INSERT INTO piece (id, candidature_id, type, nom_fichier, type_mime, taille) "
-                        + "VALUES (:id, :c, :t, :nom, :mime, :taille)")
-                .param("id", pieceId).param("c", candidatureId).param("t", type)
-                .param("nom", nomFichier).param("mime", typeMime).param("taille", taille)
-                .update();
-        return ancienne;
-    }
-
-    void supprimerPiece(UUID pieceId) {
-        jdbc.sql("DELETE FROM piece WHERE id = :id").param("id", pieceId).update();
+    /** piecesManquantes d'une liste, avec un seul appel à document-service. */
+    private List<CandidatureResume> completer(List<CandidatureResume> liste) {
+        var parDossier = documents.pieces(liste.stream().map(CandidatureResume::id).toList());
+        return liste.stream().map(c -> c.avecPieces(parDossier.getOrDefault(c.id(), List.of()))).toList();
     }
 
     // ---------- lecture des lignes ----------
@@ -274,10 +238,5 @@ class Depot {
     private static FiliereReference filiere(ResultSet rs) throws SQLException {
         return new FiliereReference(uuid(rs, "filiere_id"), rs.getString("filiere_code"),
                 rs.getString("filiere_intitule"));
-    }
-
-    private static List<String> types(ResultSet rs) throws SQLException {
-        Array a = rs.getArray("types");
-        return a == null ? List.of() : Arrays.asList((String[]) a.getArray());
     }
 }
