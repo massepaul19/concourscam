@@ -1,0 +1,25 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-sujets
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      containers:
+      - name: sujets
+        image: apache/kafka:3.8.0
+        command:
+        - sh
+        - -c
+        - 'K="/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092"
+
+          until $K --list >/dev/null 2>&1; do sleep 3; done
+
+          for t in candidature.soumise dossier.valide dossier.rejete paiement.confirme
+          candidat.affecte deliberation.cloturee resultats.publies; do $K --create
+          --if-not-exists --topic $t --partitions 1 --replication-factor 1; done
+
+          '

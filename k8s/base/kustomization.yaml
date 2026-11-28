@@ -2,6 +2,17 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: concourscam
 resources:
-  - namespace.yaml
-  - postgresql/service.yaml
-  - postgresql/statefulset.yaml
+- namespace.yaml
+- postgresql/service.yaml
+- postgresql/statefulset.yaml
+- redis/service.yaml
+- redis/statefulset.yaml
+- mongodb/service.yaml
+- mongodb/statefulset.yaml
+- rabbitmq/service.yaml
+- rabbitmq/statefulset.yaml
+- kafka/service.yaml
+- kafka/statefulset.yaml
+- minio/service.yaml
+- minio/statefulset.yaml
+- kafka/sujets.yaml
