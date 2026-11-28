@@ -7,8 +7,8 @@ source scripts/test/lib.sh
 PSQL="docker exec pg-concours psql -U concours -d candidature_db -tA"
 SUB="$(echo "$CAND" | jq -Rr 'split(".")[1] | @base64d | fromjson | .sub')"
 # Dossier prêtable : candidat1 ne doit pas avoir une autre candidature au même concours.
-PRETABLE="$($PSQL -c "SELECT c.id FROM candidature c WHERE c.statut='SOUMISE' AND (c.candidat_id='$SUB' OR NOT EXISTS (SELECT 1 FROM candidature x WHERE x.candidat_id='$SUB' AND x.concours_id=c.concours_id)) ORDER BY c.date_creation LIMIT 1")"
-mapfile -t SOUM < <($PSQL -c "SELECT id FROM candidature WHERE statut='SOUMISE' ORDER BY (id::text='$PRETABLE') DESC, date_creation LIMIT 2")
+PRETABLE="$($PSQL -c "SELECT c.id FROM candidature c WHERE c.statut='SOUMISE' AND c.numero NOT LIKE 'CC-SEED-%' AND (c.candidat_id='$SUB' OR NOT EXISTS (SELECT 1 FROM candidature x WHERE x.candidat_id='$SUB' AND x.concours_id=c.concours_id)) ORDER BY c.date_creation LIMIT 1")"
+mapfile -t SOUM < <($PSQL -c "SELECT id FROM candidature WHERE statut='SOUMISE' AND numero NOT LIKE 'CC-SEED-%' ORDER BY (id::text='$PRETABLE') DESC, date_creation LIMIT 2")
 BROUILLON="$($PSQL -c "SELECT id FROM candidature WHERE statut='BROUILLON' LIMIT 1")"
 if [ "${#SOUM[@]}" -lt 2 ]; then
   echo "Il faut 2 dossiers SOUMISE en base (il y en a ${#SOUM[@]})." >&2

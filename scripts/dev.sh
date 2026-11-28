@@ -23,13 +23,32 @@ ITEMS=(
   "compose:mongodb|concourscam-mongodb-1|mongodb (notifications)"
   "compose:rabbitmq|concourscam-rabbitmq-1|rabbitmq (files de travail)"
   "attente:web|dev-web|web (front pas encore développé)"
+  "tunnel:vitrine|tunnel-vitrine|tunnel vitrine (SSH inverse vers le VPS)"
 )
 for s in $SERVICES; do ITEMS+=("svc:$s|dev-$s|$s"); done
+
+TUNNEL_PID="/tmp/concourscam-tunnel.pid"
+TUNNEL_LOG="/tmp/concourscam-tunnel.log"
+tunnel_actif() { [ -f "$TUNNEL_PID" ] && kill -0 "$(cat "$TUNNEL_PID")" 2>/dev/null; }
+tunnel_demarrer() {
+  if tunnel_actif; then echo "  tunnel déjà en marche"; return 0; fi
+  setsid ./scripts/vitrine-up.sh >>"$TUNNEL_LOG" 2>&1 </dev/null &
+  echo $! > "$TUNNEL_PID"
+  sleep 3
+  if tunnel_actif; then echo "  tunnel lancé (journal : $TUNNEL_LOG)"; else echo "  tunnel arrêté aussitôt (voir $TUNNEL_LOG)" >&2; fi
+}
+tunnel_arreter() {
+  tunnel_actif || { echo "  tunnel déjà arrêté"; return 0; }
+  kill -- "-$(cat "$TUNNEL_PID")" 2>/dev/null || kill "$(cat "$TUNNEL_PID")" 2>/dev/null
+  rm -f "$TUNNEL_PID"
+  echo "  tunnel arrêté"
+}
 
 env_pret() { [ -f .env ] || cp .env.example .env; }
 
 etat() {
   local s
+  if [ "$1" = tunnel-vitrine ]; then tunnel_actif && echo "en marche" || echo "arrêté"; return; fi
   s="$(docker container inspect -f '{{.State.Status}}' "$1" 2>/dev/null)" || { echo "absent"; return; }
   if [ "$s" = running ]; then echo "en marche"; else echo "arrêté"; fi
 }
@@ -138,11 +157,15 @@ demarrer_un() { # type
       docker compose up -d "${1#*:}"
       [ "${1#*:}" = kafka ] && creer_sujets ;;
     attente) echo "  ${1#*:} : en attente (pas encore développé)" ;;
+    tunnel) tunnel_demarrer ;;
     svc) demarrer_service "${1#*:}" ;;
   esac
 }
 
-arreter_un() { docker stop "$1" >/dev/null 2>&1 && echo "  $1 arrêté"; }
+arreter_un() {
+  if [ "$1" = tunnel-vitrine ]; then tunnel_arreter; return; fi
+  docker stop "$1" >/dev/null 2>&1 && echo "  $1 arrêté"
+}
 
 tout() {
   echo "==> Base"
@@ -166,6 +189,7 @@ tout() {
 arreter_tout() {
   local s
   for s in $SERVICES; do arreter_un "dev-$s"; done
+  tunnel_actif && tunnel_arreter
   arreter_un keycloak-dev
   docker compose stop kafka minio redis mongodb rabbitmq >/dev/null 2>&1 && echo "  infrastructure arrêtée"
   arreter_un pg-concours
@@ -226,6 +250,7 @@ actions() { # type conteneur libellé
     if [ "$e" = "en marche" ]; then
       labels=(logs redemarrer arreter shell)
       [ "${t%%:*}" = base ] && labels+=(bases)
+      [ "${t%%:*}" = tunnel ] && labels=(logs redemarrer arreter)
     else
       labels=(demarrer)
     fi
@@ -244,7 +269,7 @@ actions() { # type conteneur libellé
       logs)
         clear
         trap ':' INT
-        docker logs -f --tail 100 "$n"
+        if [ "${t%%:*}" = tunnel ]; then tail -n 50 -f "$TUNNEL_LOG"; else docker logs -f --tail 100 "$n"; fi
         trap - INT ;;
       shell) clear; docker exec -it "$n" bash || docker exec -it "$n" sh ;;
       bases) clear; bases ;;
