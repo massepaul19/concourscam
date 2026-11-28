@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: concours-service
+  labels:
+    tier: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: concours-service
+  template:
+    metadata:
+      labels:
+        app: concours-service
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: concours-service
+        image: concourscam/concours-service:dev
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8081
+        envFrom:
+        - configMapRef:
+            name: global
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgresql:5432/concours_db
+        - name: SPRING_DATASOURCE_USERNAME
+          value: concours_user
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: CONCOURS_DB_PASSWORD
+        - name: CONCOURS_JWK_SET_URI
+          value: http://keycloak:8080/realms/concourscam/protocol/openid-connect/certs
+        readinessProbe:
+          tcpSocket:
+            port: 8081
+          initialDelaySeconds: 20
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 640Mi

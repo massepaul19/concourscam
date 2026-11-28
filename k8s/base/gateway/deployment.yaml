@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels:
+    tier: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: gateway
+        image: concourscam/gateway:dev
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8090
+        envFrom:
+        - configMapRef:
+            name: global
+        env:
+        - name: GATEWAY_URL_CONCOURS
+          value: http://concours-service:8081
+        - name: GATEWAY_URL_CANDIDATURE
+          value: http://candidature-service:8082
+        - name: GATEWAY_URL_PAIEMENT
+          value: http://paiement-service:8083
+        - name: GATEWAY_URL_DELIBERATION
+          value: http://deliberation-service:8084
+        - name: GATEWAY_URL_RESULTAT
+          value: http://resultat-service:8085
+        - name: GATEWAY_URL_NOTIFICATION
+          value: http://notification-service:8086
+        - name: GATEWAY_URL_CENTRE
+          value: http://centre-service:8087
+        - name: GATEWAY_URL_DOCUMENT
+          value: http://document-service:8088
+        readinessProbe:
+          tcpSocket:
+            port: 8090
+          initialDelaySeconds: 20
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 640Mi

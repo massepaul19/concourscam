@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: candidature-service
+  labels:
+    tier: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: candidature-service
+  template:
+    metadata:
+      labels:
+        app: candidature-service
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: candidature-service
+        image: concourscam/candidature-service:dev
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8082
+        envFrom:
+        - configMapRef:
+            name: global
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgresql:5432/candidature_db
+        - name: SPRING_DATASOURCE_USERNAME
+          value: candidature_user
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: CANDIDATURE_DB_PASSWORD
+        - name: CANDIDATURE_JWK_SET_URI
+          value: http://keycloak:8080/realms/concourscam/protocol/openid-connect/certs
+        - name: CANDIDATURE_CONCOURS_SERVICE_URL
+          value: http://concours-service:8081
+        - name: CANDIDATURE_CENTRE_SERVICE_URL
+          value: http://centre-service:8087
+        - name: CANDIDATURE_DOCUMENT_SERVICE_URL
+          value: http://document-service:8088
+        readinessProbe:
+          tcpSocket:
+            port: 8082
+          initialDelaySeconds: 20
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 640Mi

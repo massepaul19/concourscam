@@ -18,3 +18,16 @@ resources:
 - kafka/sujets.yaml
 - keycloak/service.yaml
 - keycloak/deployment.yaml
+- configmap-global.yaml
+- gateway/service.yaml
+- gateway/deployment.yaml
+- services/concours-service/service.yaml
+- services/concours-service/deployment.yaml
+- services/candidature-service/service.yaml
+- services/candidature-service/deployment.yaml
+- services/centre-service/service.yaml
+- services/centre-service/deployment.yaml
+- services/document-service/service.yaml
+- services/document-service/deployment.yaml
+- services/deliberation-service/service.yaml
+- services/deliberation-service/deployment.yaml

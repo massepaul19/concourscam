@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: centre-service
+  labels:
+    tier: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: centre-service
+  template:
+    metadata:
+      labels:
+        app: centre-service
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: centre-service
+        image: concourscam/centre-service:dev
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8087
+        envFrom:
+        - configMapRef:
+            name: global
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgresql:5432/centre_db
+        - name: SPRING_DATASOURCE_USERNAME
+          value: centre_user
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: CENTRE_DB_PASSWORD
+        - name: CENTRE_JWK_SET_URI
+          value: http://keycloak:8080/realms/concourscam/protocol/openid-connect/certs
+        readinessProbe:
+          tcpSocket:
+            port: 8087
+          initialDelaySeconds: 20
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 640Mi

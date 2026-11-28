@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: document-service
+  labels:
+    tier: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: document-service
+  template:
+    metadata:
+      labels:
+        app: document-service
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: document-service
+        image: concourscam/document-service:dev
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8088
+        envFrom:
+        - configMapRef:
+            name: global
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgresql:5432/document_db
+        - name: SPRING_DATASOURCE_USERNAME
+          value: document_user
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: DOCUMENT_DB_PASSWORD
+        - name: DOCUMENT_JWK_SET_URI
+          value: http://keycloak:8080/realms/concourscam/protocol/openid-connect/certs
+        - name: DOCUMENT_CANDIDATURE_SERVICE_URL
+          value: http://candidature-service:8082
+        - name: DOCUMENT_MINIO_ENDPOINT
+          value: http://minio:9000
+        - name: DOCUMENT_MINIO_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: MINIO_ROOT_USER
+        - name: DOCUMENT_MINIO_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: concourscam-secrets
+              key: MINIO_ROOT_PASSWORD
+        readinessProbe:
+          tcpSocket:
+            port: 8088
+          initialDelaySeconds: 20
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 640Mi

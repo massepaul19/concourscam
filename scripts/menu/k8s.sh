@@ -1,4 +1,10 @@
 CLUSTER="concourscam"
+# Services présents dans le cluster : lus dans kustomization.yaml.
+k8s_liste() {
+  grep -oE '(^- gateway|services/[a-z0-9-]+)/deployment.yaml' k8s/base/kustomization.yaml \
+    | sed -E 's#/deployment.yaml##; s#^- ##; s#services/##' | tr '\n' ' '
+}
+SERVICES_K8S="$(k8s_liste)"
 kc() { kubectl --context "kind-$CLUSTER" "$@"; }
 
 k8s_creer() {
@@ -8,8 +14,8 @@ k8s_creer() {
 
 k8s_construire() {
   local d s
-  for d in services/*/; do
-    s="$(basename "$d")"
+  for s in ${1:-$SERVICES_K8S}; do
+    d="services/$s/"
     [ -s "$d/Dockerfile" ] || { echo "-- $s : Dockerfile vide, ignoré"; continue; }
     echo "== $s"
     docker run --rm -v "$PWD":/app -v "$HOME/.m2":/root/.m2 -w /app maven:3.9-eclipse-temurin-21 \
@@ -79,13 +85,46 @@ k8s_comptes() {
   done
 }
 
+# Crée dans le PostgreSQL du cluster les bases du script d'initialisation qui manquent.
+k8s_bases() {
+  kc -n concourscam rollout status statefulset/postgresql --timeout=180s || return 1
+  local db user cle
+  while read -r _ db user cle; do
+    cle="${cle//[\"\$]/}"
+    kc -n concourscam exec postgresql-0 -- sh -c "psql -U \$POSTGRES_USER -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='$db'\" | grep -q 1 && exit 0
+      psql -U \$POSTGRES_USER -d postgres -c \"CREATE USER $user WITH PASSWORD '\$$cle'\" -c \"CREATE DATABASE $db OWNER $user\"" </dev/null
+  done < <(grep -h '^create_db ' infra/postgres/init/*.sh)
+}
+
+k8s_ajouter() {
+  local d n candidats=() base
+  for d in services/*/; do
+    n="$(basename "$d")"
+    [ -f "$d/pom.xml" ] && [[ " $(k8s_liste) " != *" $n "* ]] && candidats+=("$n")
+  done
+  [ ${#candidats[@]} -gt 0 ] || { clear; echo "Tous les services sont déjà dans le cluster."; pause; return; }
+  choisir "Service à ajouter" "${candidats[@]}" "Retour" || return
+  [ "$CHOIX" -lt "${#candidats[@]}" ] || return
+  n="${candidats[$CHOIX]}"
+  choisir "Base de données de $n" "postgres" "mongodb" "aucune" || return
+  base=(postgres mongodb aucune)
+  base="${base[$CHOIX]}"
+  clear
+  python3 scripts/menu/ajouter-service.py "$n" "$base" || { pause; return; }
+  SERVICES_K8S="$(k8s_liste)"
+  if confirmer "Construire et déployer $n maintenant ?"; then
+    k8s_construire "$n" && k8s_charger "concourscam/$n:dev" && k8s_appliquer dev && k8s_bases
+  fi
+  pause
+}
+
 menu_k8s() {
   local e
   while :; do
     if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then e="cluster présent"; else e="aucun cluster"; fi
     choisir "Kubernetes : $e" "Créer le cluster" "Construire les images des services" \
       "Charger les images des services" "Charger les images du socle" "Déployer (dev)" "Déployer (test)" \
-      "État des pods" "Logs" "Supprimer le cluster" "Créer les comptes de test Keycloak" "Retour" || return
+      "État des pods" "Logs" "Supprimer le cluster" "Créer les comptes de test Keycloak" "Redémarrer les services" "Ajouter un service" "Retour" || return
     case $CHOIX in
       0) lancer k8s_creer ;;
       1) lancer k8s_construire ;;
@@ -97,6 +136,8 @@ menu_k8s() {
       7) k8s_logs ;;
       8) clear; confirmer "Supprimer le cluster $CLUSTER et ses données ?" && lancer kind delete cluster --name "$CLUSTER" ;;
       9) lancer k8s_comptes ;;
+      10) lancer kc -n concourscam rollout restart deploy -l tier=app ;;
+      11) k8s_ajouter ;;
       *) return ;;
     esac
   done
