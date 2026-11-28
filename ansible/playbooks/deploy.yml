@@ -1,0 +1,112 @@
+---
+# Déploie ConcoursCam sur un k3s existant (même logique que k8s_appliquer).
+# Lancer depuis ~/concourscam (le menu dev.sh le fait).
+- name: Déployer ConcoursCam
+  hosts: all
+  become: true
+  gather_subset: min
+  vars_files:
+    - ../group_vars/all.yml
+  vars:
+    overlay: dev
+    repo_root: "{{ playbook_dir }}/../.."
+    cible: /opt/concourscam
+    vars_requises:
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - CONCOURS_DB_PASSWORD
+      - CANDIDATURE_DB_PASSWORD
+      - PAIEMENT_DB_PASSWORD
+      - DELIBERATION_DB_PASSWORD
+      - RESULTAT_DB_PASSWORD
+      - CENTRE_DB_PASSWORD
+      - DOCUMENT_DB_PASSWORD
+      - KEYCLOAK_DB_PASSWORD
+
+  tasks:
+    - name: Vérifier que k3s est installé sur la cible
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+      register: k3s_bin
+
+    - name: Stopper si k3s est absent
+      ansible.builtin.assert:
+        that: k3s_bin.stat.exists
+        fail_msg: "k3s est absent : lancer d'abord install-k3s.yml."
+
+    - name: Vérifier que l'overlay existe et n'est pas vide
+      ansible.builtin.stat:
+        path: "{{ repo_root }}/k8s/overlays/{{ overlay }}/kustomization.yaml"
+      register: ov
+      delegate_to: localhost
+      become: false
+
+    - name: Stopper si l'overlay est vide
+      ansible.builtin.assert:
+        that: ov.stat.exists and ov.stat.size > 0
+        fail_msg: "L'overlay {{ overlay }} n'est pas encore écrit."
+
+    - name: Vérifier les variables du .env (sans les afficher)
+      ansible.builtin.command: grep -q "^{{ item }}=." "{{ repo_root }}/.env"
+      loop: "{{ vars_requises }}"
+      changed_when: false
+      check_mode: false
+      delegate_to: localhost
+      become: false
+
+    - name: Copier les manifestes et les fichiers d'init
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/{{ item.src }}"
+        dest: "{{ cible }}/{{ item.dest }}"
+        mode: preserve
+      loop:
+        - { src: "k8s/", dest: "k8s/" }
+        - { src: "infra/postgres/init/", dest: "infra/postgres/init/" }
+        - { src: "infra/keycloak/", dest: "infra/keycloak/" }
+
+    - name: Copier le .env (droits 0600)
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/.env"
+        dest: "{{ cible }}/.env"
+        mode: "0600"
+
+    - name: Créer le namespace
+      ansible.builtin.command: k3s kubectl apply -f k8s/base/namespace.yaml
+      args:
+        chdir: "{{ cible }}"
+      register: r_ns
+      changed_when: "'configured' in r_ns.stdout or 'created' in r_ns.stdout"
+
+    - name: Créer ou mettre à jour le Secret
+      ansible.builtin.shell: >
+        k3s kubectl -n {{ k8s_namespace }} create secret generic concourscam-secrets
+        --from-env-file=.env --dry-run=client -o yaml | k3s kubectl apply -f -
+      args:
+        chdir: "{{ cible }}"
+      register: r_secret
+      changed_when: "'configured' in r_secret.stdout or 'created' in r_secret.stdout"
+
+    - name: ConfigMap pg-init
+      ansible.builtin.shell: >
+        k3s kubectl -n {{ k8s_namespace }} create configmap pg-init
+        --from-file=infra/postgres/init --dry-run=client -o yaml | k3s kubectl apply -f -
+      args:
+        chdir: "{{ cible }}"
+      register: r_pg
+      changed_when: "'configured' in r_pg.stdout or 'created' in r_pg.stdout"
+
+    - name: ConfigMap keycloak-realm
+      ansible.builtin.shell: >
+        k3s kubectl -n {{ k8s_namespace }} create configmap keycloak-realm
+        --from-file=infra/keycloak --dry-run=client -o yaml | k3s kubectl apply -f -
+      args:
+        chdir: "{{ cible }}"
+      register: r_kc
+      changed_when: "'configured' in r_kc.stdout or 'created' in r_kc.stdout"
+
+    - name: Appliquer l'overlay {{ overlay }}
+      ansible.builtin.command: k3s kubectl apply -k k8s/overlays/{{ overlay }}
+      args:
+        chdir: "{{ cible }}"
+      register: r_apply
+      changed_when: "'configured' in r_apply.stdout or 'created' in r_apply.stdout"
