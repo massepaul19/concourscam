@@ -179,13 +179,44 @@ bases() {
   fi
 }
 
+# Sélection à la flèche : choisir "titre" option... ; l'index choisi est dans $CHOIX ; code 1 si q ou Échap.
+choisir() {
+  local titre="$1" i k rest sel=0 n
+  shift
+  local opts=("$@")
+  n=${#opts[@]}
+  while :; do
+    clear
+    printf '%b\n\n' "$titre"
+    for i in "${!opts[@]}"; do
+      if [ "$i" -eq "$sel" ]; then printf '  \e[7m> %b\e[0m\n' "${opts[$i]}"; else printf '    %b\n' "${opts[$i]}"; fi
+    done
+    printf '\n  ↑/↓ choisir · Entrée valider · q retour\n'
+    IFS= read -rsn1 k || return 1
+    case "$k" in
+      $'\e')
+        rest=""
+        read -rsn2 -t 0.1 rest || true
+        case "$rest" in
+          '[A') sel=$(( (sel - 1 + n) % n )) ;;
+          '[B') sel=$(( (sel + 1) % n )) ;;
+          *) return 1 ;;
+        esac ;;
+      k) sel=$(( (sel - 1 + n) % n )) ;;
+      j) sel=$(( (sel + 1) % n )) ;;
+      q|Q) return 1 ;;
+      '') CHOIX=$sel; return 0 ;;
+    esac
+  done
+}
+
+pause() { read -rp "Entrée pour revenir au menu... " _; }
+
 # Menu d'un conteneur : les actions dépendent de son état.
 actions() { # type conteneur libellé
-  local t="$1" n="$2" l="$3" e c o i labels
+  local t="$1" n="$2" l="$3" e labels
   while :; do
     e="$(etat "$n")"
-    echo
-    echo "== $l : $e"
     if [ "$e" = "en marche" ]; then
       labels=(logs redemarrer arreter shell)
       [ "${t%%:*}" = base ] && labels+=(bases)
@@ -193,54 +224,52 @@ actions() { # type conteneur libellé
       labels=(demarrer)
     fi
     labels+=(retour)
-    i=1
-    for o in "${labels[@]}"; do printf '  %d) %s\n' "$i" "$o"; i=$((i + 1)); done
-    read -rp "Choix : " c || return
-    [[ "$c" =~ ^[0-9]+$ ]] && [ "$c" -ge 1 ] && [ "$c" -le "${#labels[@]}" ] || continue
-    case "${labels[$((c - 1))]}" in
+    choisir "$l : $e" "${labels[@]}" || return
+    case "${labels[$CHOIX]}" in
       demarrer)
-        demarrer_un "$t"
-        [ "${t%%:*}" = svc ] && attendre_services "${t#*:}" ;;
+        clear; demarrer_un "$t"
+        [ "${t%%:*}" = svc ] && attendre_services "${t#*:}"
+        pause ;;
       redemarrer)
-        arreter_un "$n"
-        demarrer_un "$t"
-        [ "${t%%:*}" = svc ] && attendre_services "${t#*:}" ;;
-      arreter) arreter_un "$n" ;;
+        clear; arreter_un "$n"; demarrer_un "$t"
+        [ "${t%%:*}" = svc ] && attendre_services "${t#*:}"
+        pause ;;
+      arreter) clear; arreter_un "$n"; pause ;;
       logs)
+        clear
         trap ':' INT
         docker logs -f --tail 100 "$n"
         trap - INT ;;
-      shell) docker exec -it "$n" bash || docker exec -it "$n" sh ;;
-      bases) bases ;;
+      shell) clear; docker exec -it "$n" bash || docker exec -it "$n" sh ;;
+      bases) clear; bases ;;
       retour) return ;;
     esac
   done
 }
 
-pause() { read -rp "Entrée pour revenir au menu... " _; }
-
 menu() {
-  local c t n l
+  local opts it t n l i
   while :; do
-    clear
-    echo "ConcoursCam : conteneurs"
-    echo
-    tableau
-    echo
-    echo "   t) tout démarrer    a) tout arrêter    q) quitter"
-    read -rp "Choix : " c || break
-    case "$c" in
-      q|Q) break ;;
-      t|T) tout; pause ;;
-      a|A) arreter_tout; pause ;;
-      ''|*[!0-9]*) ;;
-      *)
-        if [ "$c" -ge 1 ] && [ "$c" -le "${#ITEMS[@]}" ]; then
-          IFS='|' read -r t n l <<<"${ITEMS[$((c - 1))]}"
-          actions "$t" "$n" "$l"
-        fi ;;
-    esac
+    opts=()
+    for it in "${ITEMS[@]}"; do
+      IFS='|' read -r t n l <<<"$it"
+      opts+=("$(printf '%-46s %s' "$l" "$(pastille "$n")")")
+    done
+    opts+=("Tout démarrer" "Tout arrêter" "Quitter")
+    choisir "ConcoursCam : conteneurs" "${opts[@]}" || break
+    i=$CHOIX
+    if [ "$i" -lt "${#ITEMS[@]}" ]; then
+      IFS='|' read -r t n l <<<"${ITEMS[$i]}"
+      actions "$t" "$n" "$l"
+    elif [ "$i" -eq "${#ITEMS[@]}" ]; then
+      clear; tout; pause
+    elif [ "$i" -eq $(( ${#ITEMS[@]} + 1 )) ]; then
+      clear; arreter_tout; pause
+    else
+      break
+    fi
   done
+  clear
 }
 
 case "${1:-menu}" in
