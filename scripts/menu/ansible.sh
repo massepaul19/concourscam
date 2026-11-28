@@ -1,5 +1,6 @@
 ansible_lancer() { # fichier
   local pb="$1" ip user cle args essai=()
+  export ANSIBLE_CONFIG="$PWD/ansible/ansible.cfg"
   [ -s "$pb" ] || { clear; echo "$pb est encore vide."; pause; return; }
   choisir "Cible de ${pb##*/}" "Cette machine" "Serveur distant (SSH)" "Retour" || return
   case $CHOIX in

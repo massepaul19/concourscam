@@ -1,0 +1,53 @@
+---
+# Installe k3s (Kubernetes léger) sur la cible. Rejouable sans effet de bord.
+- name: Installer k3s
+  hosts: all
+  become: true
+  gather_subset: min
+  vars_files:
+    - ../group_vars/all.yml
+
+  tasks:
+    - name: Vérifier que la machine est Debian/Ubuntu
+      ansible.builtin.assert:
+        that: ansible_os_family == "Debian"
+        fail_msg: "Ce playbook suppose Debian/Ubuntu."
+
+    - name: Regarder si k3s est déjà installé
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+      register: k3s_bin
+
+    - name: Regarder qui écoute sur le port 80
+      ansible.builtin.shell: ss -ltnH 'sport = :80' | wc -l
+      register: port80
+      changed_when: false
+      check_mode: false
+      when: not k3s_bin.stat.exists
+
+    - name: Avertir si le port 80 est déjà pris
+      ansible.builtin.debug:
+        msg: "ATTENTION : le port 80 est déjà utilisé. Traefik ne pourra pas démarrer."
+      when: not k3s_bin.stat.exists and (port80.stdout | int) > 0
+
+    - name: Télécharger le script d'installation officiel
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /tmp/k3s-install.sh
+        mode: "0755"
+      when: not k3s_bin.stat.exists
+
+    - name: Installer k3s
+      ansible.builtin.command: sh /tmp/k3s-install.sh
+      environment:
+        INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+      when: not k3s_bin.stat.exists
+
+    - name: Attendre que le noeud soit prêt
+      ansible.builtin.command: k3s kubectl get nodes --no-headers
+      register: noeuds
+      until: noeuds.rc == 0 and ' Ready' in noeuds.stdout
+      retries: 20
+      delay: 6
+      changed_when: false
+      when: not ansible_check_mode
