@@ -1,19 +1,28 @@
 package cm.concourscam.deliberation;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** Publication de deliberation.cloturee (contracts/events/deliberation.cloturee.json). */
 @Component
 public class EvenementsDeliberation {
 
-    private static final Logger LOG = LoggerFactory.getLogger(EvenementsDeliberation.class);
+    private final PublicateurKafka kafka;
 
-    // TODO 13a (reporté avec Kafka) : écouter candidature.soumise et remplir CandidatureConnue.
-    // En attendant : scripts/test/charger-candidatures-connues.sh
+    EvenementsDeliberation(PublicateurKafka kafka) { this.kafka = kafka; }
 
-    // TODO 13b (reporté avec Kafka) : publier deliberation.cloturee (contracts/events/deliberation.cloturee.json).
+    /** Publié après la validation de la transaction : jamais d'événement pour une clôture annulée. */
     public void publierCloture(Deliberation d, long admis, long listeAttente, long refuses) {
-        LOG.info("Kafka désactivé : deliberation.cloturee non publié (concours {})", d.getConcoursId());
+        Runnable envoi = () -> kafka.publier("deliberation.cloturee", d.getConcoursId().toString(),
+                PublicateurKafka.donnees("concoursId", d.getConcoursId(), "clotureeLe", d.getClotureeLe(),
+                        "nombreAdmis", admis, "nombreListeAttente", listeAttente, "nombreRefuses", refuses));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { envoi.run(); }
+            });
+        } else {
+            envoi.run();
+        }
     }
 }
