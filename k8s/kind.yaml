@@ -1,0 +1,9 @@
+# Cluster local. http://localhost:8480 mènera à Traefik (NodePort 30080).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8480
+        listenAddress: "127.0.0.1"

@@ -23,7 +23,6 @@ ITEMS=(
   "compose:mongodb|concourscam-mongodb-1|mongodb (notifications)"
   "compose:rabbitmq|concourscam-rabbitmq-1|rabbitmq (files de travail)"
   "attente:web|dev-web|web (front pas encore développé)"
-  "tunnel:vitrine|tunnel-vitrine|tunnel vitrine (SSH inverse vers le VPS)"
 )
 for s in $SERVICES; do ITEMS+=("svc:$s|dev-$s|$s"); done
 
@@ -278,7 +277,7 @@ actions() { # type conteneur libellé
   done
 }
 
-menu() {
+menu_dev() {
   local opts it t n l i
   while :; do
     opts=()
@@ -286,8 +285,8 @@ menu() {
       IFS='|' read -r t n l <<<"$it"
       opts+=("$(printf '%-46s %s' "$l" "$(pastille "$n" "$t")")")
     done
-    opts+=("Tout démarrer" "Tout arrêter" "Quitter")
-    choisir "ConcoursCam : conteneurs" "${opts[@]}" || break
+    opts+=("Tout démarrer" "Tout arrêter" "Retour")
+    choisir "ConcoursCam : développement" "${opts[@]}" || break
     i=$CHOIX
     if [ "$i" -lt "${#ITEMS[@]}" ]; then
       IFS='|' read -r t n l <<<"${ITEMS[$i]}"
@@ -302,6 +301,8 @@ menu() {
   done
   clear
 }
+
+for f in scripts/menu/*.sh; do . "$f"; done
 
 case "${1:-menu}" in
   menu) menu ;;
