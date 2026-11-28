@@ -19,6 +19,10 @@ ITEMS=(
   "kc|keycloak-dev|keycloak-dev (comptes de test, port 8180)"
   "compose:kafka|$KAFKA|kafka (port 9092)"
   "compose:minio|concourscam-minio-1|minio (stockage S3, ports 9000 et 9091)"
+  "compose:redis|concourscam-redis-1|redis (cache)"
+  "compose:mongodb|concourscam-mongodb-1|mongodb (notifications)"
+  "compose:rabbitmq|concourscam-rabbitmq-1|rabbitmq (files de travail)"
+  "attente:web|dev-web|web (front pas encore développé)"
 )
 for s in $SERVICES; do ITEMS+=("svc:$s|dev-$s|$s"); done
 
@@ -31,6 +35,7 @@ etat() {
 }
 
 pastille() {
+  [ "${2%%:*}" = attente ] && { printf '\e[36m◌ en attente\e[0m'; return; }
   case "$(etat "$1")" in
     "en marche") printf '\e[32m● en marche\e[0m' ;;
     "arrêté") printf '\e[33m○ arrêté\e[0m' ;;
@@ -42,7 +47,7 @@ tableau() {
   local i=1 it t n l
   for it in "${ITEMS[@]}"; do
     IFS='|' read -r t n l <<<"$it"
-    printf '  %2d) %-46s %s\n' "$i" "$l" "$(pastille "$n")"
+    printf '  %2d) %-46s %s\n' "$i" "$l" "$(pastille "$n" "$t")"
     i=$((i + 1))
   done
 }
@@ -132,6 +137,7 @@ demarrer_un() { # type
       env_pret
       docker compose up -d "${1#*:}"
       [ "${1#*:}" = kafka ] && creer_sujets ;;
+    attente) echo "  ${1#*:} : en attente (pas encore développé)" ;;
     svc) demarrer_service "${1#*:}" ;;
   esac
 }
@@ -143,7 +149,7 @@ tout() {
   demarrer_base || return 1
   echo "==> Kafka et MinIO"
   env_pret
-  docker compose up -d kafka minio
+  docker compose up -d kafka minio redis mongodb rabbitmq
   creer_sujets
   echo "==> Keycloak"
   if [ "$(etat keycloak-dev)" = "en marche" ]; then
@@ -161,7 +167,7 @@ arreter_tout() {
   local s
   for s in $SERVICES; do arreter_un "dev-$s"; done
   arreter_un keycloak-dev
-  docker compose stop kafka minio >/dev/null 2>&1 && echo "  kafka et minio arrêtés"
+  docker compose stop kafka minio redis mongodb rabbitmq >/dev/null 2>&1 && echo "  infrastructure arrêtée"
   arreter_un pg-concours
 }
 
@@ -253,7 +259,7 @@ menu() {
     opts=()
     for it in "${ITEMS[@]}"; do
       IFS='|' read -r t n l <<<"$it"
-      opts+=("$(printf '%-46s %s' "$l" "$(pastille "$n")")")
+      opts+=("$(printf '%-46s %s' "$l" "$(pastille "$n" "$t")")")
     done
     opts+=("Tout démarrer" "Tout arrêter" "Quitter")
     choisir "ConcoursCam : conteneurs" "${opts[@]}" || break
