@@ -24,7 +24,7 @@ public class EvenementsDocument {
     }
 
     @KafkaListener(topics = "candidat.affecte", groupId = "document-service",
-            autoStartup = "${kafka.actif:false}")
+            autoStartup = "${kafka.actif:false}", properties = "auto.offset.reset=earliest")
     public void candidatAffecte(String message) {
         try {
             JsonNode d = json.readTree(message).required("data");
