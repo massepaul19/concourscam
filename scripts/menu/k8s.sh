@@ -18,10 +18,16 @@ k8s_construire() {
   done
 }
 
+# Remplace "kind load", qui échoue sur les images multi-plateformes.
+k8s_charger() { # image
+  docker save "$1" | docker exec -i "$CLUSTER-control-plane" ctr -n k8s.io images import - >/dev/null \
+    && echo "✔ $1" || { echo "✘ $1"; return 1; }
+}
+
 k8s_charger_services() {
   local i
   for i in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^concourscam/.*:dev$'); do
-    kind load docker-image "$i" --name "$CLUSTER"
+    k8s_charger "$i"
   done
 }
 
@@ -29,14 +35,22 @@ k8s_charger_socle() {
   local i
   for i in postgres:16-alpine redis:7-alpine mongo:7 rabbitmq:3.13-management-alpine apache/kafka:3.8.0 \
            pgsty/silo:latest quay.io/keycloak/keycloak:26.0; do
-    kind load docker-image "$i" --name "$CLUSTER" || echo "✘ $i"
+    k8s_charger "$i"
   done
 }
 
 k8s_appliquer() { # environnement
-  local vides
-  vides="$(find k8s/base "k8s/overlays/$1" -name '*.yaml' -empty | wc -l)"
-  [ "$vides" -eq 0 ] || { echo "$vides manifestes sont encore vides : rien n'est appliqué."; return 1; }
+  local c
+  [ -s "k8s/overlays/$1/kustomization.yaml" ] || { echo "L'environnement $1 n'est pas encore écrit."; return 1; }
+  [ -f .env ] || { echo ".env absent (copie .env.example)"; return 1; }
+  for c in POSTGRES_USER POSTGRES_PASSWORD {CONCOURS,CANDIDATURE,PAIEMENT,DELIBERATION,RESULTAT,CENTRE,DOCUMENT,KEYCLOAK}_DB_PASSWORD; do
+    grep -q "^$c=." .env || { echo "Variable absente de .env : $c"; return 1; }
+  done
+  kc apply -f k8s/base/namespace.yaml || return 1
+  kc -n concourscam create secret generic concourscam-secrets --from-env-file=.env \
+    --dry-run=client -o yaml | kc apply -f - || return 1
+  kc -n concourscam create configmap pg-init --from-file=infra/postgres/init \
+    --dry-run=client -o yaml | kc apply -f - || return 1
   kc apply -k "k8s/overlays/$1"
 }
 

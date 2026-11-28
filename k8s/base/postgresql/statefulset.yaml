@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgresql
+spec:
+  serviceName: postgresql
+  replicas: 1
+  selector:
+    matchLabels: {app: postgresql}
+  template:
+    metadata:
+      labels: {app: postgresql}
+    spec:
+      containers:
+        - name: postgresql
+          image: postgres:16-alpine
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - {name: POSTGRES_USER, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: POSTGRES_USER}}}
+            - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: POSTGRES_PASSWORD}}}
+            - {name: CONCOURS_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: CONCOURS_DB_PASSWORD}}}
+            - {name: CANDIDATURE_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: CANDIDATURE_DB_PASSWORD}}}
+            - {name: PAIEMENT_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: PAIEMENT_DB_PASSWORD}}}
+            - {name: DELIBERATION_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: DELIBERATION_DB_PASSWORD}}}
+            - {name: RESULTAT_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: RESULTAT_DB_PASSWORD}}}
+            - {name: CENTRE_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: CENTRE_DB_PASSWORD}}}
+            - {name: DOCUMENT_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: DOCUMENT_DB_PASSWORD}}}
+            - {name: KEYCLOAK_DB_PASSWORD, valueFrom: {secretKeyRef: {name: concourscam-secrets, key: KEYCLOAK_DB_PASSWORD}}}
+          readinessProbe:
+            exec: {command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER"']}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: donnees, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+      volumes:
+        - name: init
+          configMap: {name: pg-init}
+  volumeClaimTemplates:
+    - metadata: {name: donnees}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
