@@ -26,6 +26,11 @@ public class EvenementsCentre {
             autoStartup = "${kafka.actif:false}", properties = "auto.offset.reset=earliest")
     public void dossierValide(String message) throws Exception {
         JsonNode d = json.readTree(message).path("data");
+        if (d.path("centreId").isMissingNode() || d.path("centreId").isNull()) {
+            org.slf4j.LoggerFactory.getLogger(EvenementsCentre.class)
+                    .warn("dossier.valide ignoré (aucun centre) : {}", d.path("numero").asText());
+            return;
+        }
         // Idempotent : la clé primaire candidature_id ignore un message reçu deux fois.
         jdbc.sql("INSERT INTO candidat_valide(candidature_id, concours_id, candidat_id, numero, centre_id) "
                         + "VALUES (:a, :b, :c, :d, :e) ON CONFLICT DO NOTHING")
