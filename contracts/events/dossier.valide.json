@@ -6,7 +6,8 @@
   "x-publiePar": "candidature-service",
   "x-ecoutePar": {
     "notification-service": "Prévient le candidat que son dossier est validé.",
-    "centre-service": "Prend le candidat en compte pour la répartition en salles."
+    "centre-service": "Prend le candidat en compte pour la répartition en salles.",
+    "deliberation-service": "Mémorise la filière du candidat pour les quotas et le classement."
   },
   "type": "object",
   "required": ["eventId", "type", "version", "occurredAt", "data"],
@@ -17,14 +18,15 @@
     "occurredAt": { "type": "string", "format": "date-time" },
     "data": {
       "type": "object",
-      "required": ["candidatureId", "numero", "candidatId", "concoursId", "centreId"],
+      "required": ["candidatureId", "numero", "candidatId", "concoursId", "centreId", "filiereId"],
       "additionalProperties": false,
       "properties": {
         "candidatureId": { "type": "string", "format": "uuid" },
         "numero": { "type": "string", "examples": ["CC-2027-000001"] },
         "candidatId": { "type": "string", "format": "uuid" },
         "concoursId": { "type": "string", "format": "uuid" },
-        "centreId": { "type": "string", "format": "uuid", "description": "Centre choisi par le candidat." }
+        "centreId": { "type": "string", "format": "uuid", "description": "Centre choisi par le candidat." },
+        "filiereId": { "type": "string", "format": "uuid", "description": "Filière choisie par le candidat." }
       }
     }
   },
@@ -39,7 +41,8 @@
         "numero": "CC-2027-000001",
         "candidatId": "0a304cdc-1b7e-4e0a-8d0f-2c6b9e4a7f10",
         "concoursId": "51ddc396-d9d6-467e-9059-1601b0b62422",
-        "centreId": "c3e1a7d4-6b2f-4a9e-8d10-5f7b2c9e0a63"
+        "centreId": "c3e1a7d4-6b2f-4a9e-8d10-5f7b2c9e0a63",
+        "filiereId": "9b2e4f60-1c3d-4e5f-8a7b-6c5d4e3f2a10"
       }
     }
   ]
