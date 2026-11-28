@@ -15,4 +15,5 @@ appel "1. Validation du dossier avec centre" 200 -X POST -H "$AG" "$GW/api/candi
 sleep 5
 etape "Réception par centre-service"
 noter "2. Candidat enregistré dans candidat_valide" 1 "$($PSQL -d centre_db -c "SELECT count(*) FROM candidat_valide WHERE candidature_id='$ID'")"
+noter "3. Candidat connu de la délibération" 1 "$($PSQL -d deliberation_db -c "SELECT count(*) FROM candidature_connue WHERE numero_candidature='$NUM'")"
 bilan

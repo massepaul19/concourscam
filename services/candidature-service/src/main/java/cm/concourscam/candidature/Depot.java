@@ -202,10 +202,10 @@ class Depot {
                 .param("id", id).param("depart", depart).update();
     }
 
-    record DonneesEvenement(UUID candidatId, UUID concoursId, UUID centreId) {}
+    record DonneesEvenement(UUID candidatId, UUID concoursId, UUID centreId, UUID filiereId) {}
 
     DonneesEvenement donneesEvenement(UUID id) {
-        return jdbc.sql("SELECT candidat_id, concours_id, centre_id FROM candidature WHERE id = :id")
+        return jdbc.sql("SELECT candidat_id, concours_id, centre_id, filiere_id FROM candidature WHERE id = :id")
                 .param("id", id).query(DonneesEvenement.class).single();
     }
 

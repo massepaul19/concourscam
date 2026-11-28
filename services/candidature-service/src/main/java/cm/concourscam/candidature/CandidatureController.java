@@ -167,7 +167,7 @@ class CandidatureController {
         Depot.DonneesEvenement ev = depot.donneesEvenement(id);
         kafka.publier("dossier.valide", id.toString(), PublicateurKafka.donnees(
                 "candidatureId", id, "numero", c.numero(), "candidatId", ev.candidatId(),
-                "concoursId", ev.concoursId(), "centreId", ev.centreId()));
+                "concoursId", ev.concoursId(), "centreId", ev.centreId(), "filiereId", ev.filiereId()));
         return new Dto.DecisionDossier(id, c.numero(), "VALIDEE", depot.dateDecision(id), null);
     }
 
