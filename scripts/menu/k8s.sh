@@ -51,6 +51,8 @@ k8s_appliquer() { # environnement
     --dry-run=client -o yaml | kc apply -f - || return 1
   kc -n concourscam create configmap pg-init --from-file=infra/postgres/init \
     --dry-run=client -o yaml | kc apply -f - || return 1
+  kc -n concourscam create configmap keycloak-realm --from-file=infra/keycloak \
+    --dry-run=client -o yaml | kc apply -f - || return 1
   kc apply -k "k8s/overlays/$1"
 }
 
@@ -62,13 +64,28 @@ k8s_logs() {
   lancer kubectl --context "kind-$CLUSTER" -n concourscam logs -f --tail 100 "${pods[$CHOIX]}"
 }
 
+# Comptes de test dans le Keycloak du cluster (sans effet sur ceux qui existent déjà).
+k8s_comptes() {
+  local pw compte u r
+  read -r -s -p "Mot de passe à donner aux comptes de test : " pw; echo
+  [ -n "$pw" ] || return 1
+  K() { kc -n concourscam exec deploy/keycloak -- /opt/keycloak/bin/kcadm.sh "$@"; }
+  kc -n concourscam exec deploy/keycloak -- sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"' || return 1
+  for compte in candidat1:candidat agent1:agent surveillant1:surveillant correcteur1:correcteur correcteur2:correcteur president1:president_jury; do
+    u="${compte%%:*}"; r="${compte##*:}"
+    K create users -r concourscam -s username="$u" -s enabled=true -s email="$u@example.test" \
+      -s emailVerified=true -s firstName="$u" -s lastName=Test >/dev/null 2>&1 || { echo "  = $u existe déjà"; continue; }
+    K set-password -r concourscam --username "$u" --new-password "$pw" && K add-roles -r concourscam --uusername "$u" --rolename "$r" && echo "  + $u ($r)"
+  done
+}
+
 menu_k8s() {
   local e
   while :; do
     if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then e="cluster présent"; else e="aucun cluster"; fi
     choisir "Kubernetes : $e" "Créer le cluster" "Construire les images des services" \
       "Charger les images des services" "Charger les images du socle" "Déployer (dev)" "Déployer (test)" \
-      "État des pods" "Logs" "Supprimer le cluster" "Retour" || return
+      "État des pods" "Logs" "Supprimer le cluster" "Créer les comptes de test Keycloak" "Retour" || return
     case $CHOIX in
       0) lancer k8s_creer ;;
       1) lancer k8s_construire ;;
@@ -79,6 +96,7 @@ menu_k8s() {
       6) lancer kc -n concourscam get pods,svc,ingress -o wide ;;
       7) k8s_logs ;;
       8) clear; confirmer "Supprimer le cluster $CLUSTER et ses données ?" && lancer kind delete cluster --name "$CLUSTER" ;;
+      9) lancer k8s_comptes ;;
       *) return ;;
     esac
   done

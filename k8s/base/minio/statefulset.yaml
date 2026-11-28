@@ -17,6 +17,7 @@ spec:
       containers:
       - name: minio
         image: pgsty/silo:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 9000
         - containerPort: 9001

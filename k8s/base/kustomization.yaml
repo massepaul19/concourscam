@@ -16,3 +16,5 @@ resources:
 - minio/service.yaml
 - minio/statefulset.yaml
 - kafka/sujets.yaml
+- keycloak/service.yaml
+- keycloak/deployment.yaml
