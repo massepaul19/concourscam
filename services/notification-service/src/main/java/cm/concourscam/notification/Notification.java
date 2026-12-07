@@ -37,14 +37,18 @@ public class Notification {
         this.creeLe = Instant.now();
     }
 
-    /** TODO 2 (facile) : passer à ENVOYE et renseigner envoyeLe, mais seulement si le statut est EN_ATTENTE. */
+    /** Passe à ENVOYE, seulement si le message est EN_ATTENTE. */
     public void marquerEnvoye() {
-        throw new UnsupportedOperationException("TODO 2");
+        if (statut != StatutNotification.EN_ATTENTE) return;
+        this.statut = StatutNotification.ENVOYE;
+        this.envoyeLe = Instant.now();
     }
 
-    /** TODO 2 (facile) : passer à ECHEC et garder la raison dans erreur, mais seulement si le statut est EN_ATTENTE. */
+    /** Passe à ECHEC et garde la raison, seulement si le message est EN_ATTENTE. */
     public void marquerEchec(String raison) {
-        throw new UnsupportedOperationException("TODO 2");
+        if (statut != StatutNotification.EN_ATTENTE) return;
+        this.statut = StatutNotification.ECHEC;
+        this.erreur = raison;
     }
 
     public String getId() { return id; }

@@ -20,13 +20,11 @@ public final class Dto {
                          int total, int envoyes, int echecs, Instant creeLe) {
     }
 
-    /**
-     * TODO 4 (facile) : masquer le destinataire.
-     * +237677000000 devient +2376****0000 (on garde les 5 premiers et les 4 derniers caractères).
-     * Une adresse e-mail est renvoyée telle quelle.
-     */
+    /** +237677000000 devient +2376****0000 (5 premiers et 4 derniers caractères). Un e-mail reste tel quel. */
     public static String masquerDestinataire(String destinataire) {
-        throw new UnsupportedOperationException("TODO 4");
+        if (destinataire == null || destinataire.contains("@")) return destinataire;
+        if (destinataire.length() <= 9) return "****";
+        return destinataire.substring(0, 5) + "****" + destinataire.substring(destinataire.length() - 4);
     }
 
     public static NotificationDto de(Notification n) {

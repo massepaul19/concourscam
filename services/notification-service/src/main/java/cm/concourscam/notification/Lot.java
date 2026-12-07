@@ -26,13 +26,14 @@ public class Lot {
         this.type = type;
         this.message = message;
         this.total = total;
-        this.statut = StatutLot.EN_COURS;
+        this.statut = total == 0 ? StatutLot.TERMINE : StatutLot.EN_COURS;
         this.creeLe = Instant.now();
     }
 
-    /** TODO 8 (moyen) : compter un envoi réussi ou raté ; passer à TERMINE quand envoyes + echecs == total. */
+    /** Compte un envoi réussi ou raté ; passe à TERMINE quand tout est traité. */
     public void compter(boolean reussi) {
-        throw new UnsupportedOperationException("TODO 8");
+        if (reussi) envoyes++; else echecs++;
+        if (envoyes + echecs >= total) statut = StatutLot.TERMINE;
     }
 
     public String getId() { return id; }

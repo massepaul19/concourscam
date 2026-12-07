@@ -1,19 +1,21 @@
 package cm.concourscam.notification;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Faux fournisseur de SMS pour le développement et les tests. */
 @Component
 public class SmsSimulator implements SmsProvider {
 
-    /**
-     * TODO 5 (moyen) :
-     * - un numéro qui se termine par 00 : renvoyer ResultatEnvoi.echec("numéro refusé par le simulateur") ;
-     * - sinon : écrire dans les logs « SMS vers +2376****0000 : <message> » (numéro masqué !)
-     *   et renvoyer ResultatEnvoi.succes().
-     */
+    private static final Logger LOG = LoggerFactory.getLogger(SmsSimulator.class);
+
     @Override
     public ResultatEnvoi envoyer(String telephone, String message) {
-        throw new UnsupportedOperationException("TODO 5");
+        if (telephone == null || telephone.endsWith("00")) {
+            return ResultatEnvoi.echec("numéro refusé par le simulateur");
+        }
+        LOG.info("SMS vers {} : {}", Dto.masquerDestinataire(telephone), message);
+        return ResultatEnvoi.succes();
     }
 }
